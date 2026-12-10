@@ -232,30 +232,35 @@ select{border-radius:3px;background:transparent;font-family:var(--mono);font-siz
 const $ = id => document.getElementById(id);
 
 // ---------- suoni dell'interfaccia: un click leggero su pulsanti e manopole ----------
-let uiCtx=null,uiLast=0;
+let uiCtx=null,uiLast=-1;
+// 3 versioni dello stesso click: si alternano a caso (mai la stessa due volte di fila)
+const UIV=[
+  {nf:3800,nq:1.4,nd:.012,b0:420,b1:140,bd:.045,pf:2600,pt:'square',pv:.18,pd:.03},   // A: secco, un po' di ping
+  {nf:3000,nq:1.0,nd:.016,b0:340,b1:110,bd:.055,pf:1900,pt:'triangle',pv:.3,pd:.04}, // B: piu morbido e rotondo
+  {nf:5200,nq:2.0,nd:.009,b0:520,b1:190,bd:.035,pf:3400,pt:'square',pv:.14,pd:.022}  // C: piu corto e brillante
+];
+let uiLastV=-1;
 function uiClick(pitch=1,vol=.05){
   try{
     uiCtx=uiCtx||new (window.AudioContext||window.webkitAudioContext)();
     if(uiCtx.state==='suspended')uiCtx.resume();
     const c=uiCtx,t=c.currentTime;if(t-uiLast<.018)return;uiLast=t;
-    const v=1+(Math.random()-.5)*.08;pitch*=v;                 // ogni click e' leggermente diverso (variazioni)
-    // 1) scatto meccanico: rumore cortissimo, filtrato sugli acuti
-    const n=c.createBuffer(1,Math.ceil(c.sampleRate*.012),c.sampleRate),d=n.getChannelData(0);
-    for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);
+    let vi;do{vi=Math.floor(Math.random()*UIV.length)}while(vi===uiLastV);uiLastV=vi;const V=UIV[vi];
+    pitch*=1+(Math.random()-.5)*.06;vol*=.72;                  // ogni click ha anche una minima variazione di tono; volume piu basso
+    const n=c.createBuffer(1,Math.ceil(c.sampleRate*V.nd),c.sampleRate),d=n.getChannelData(0);
+    for(let k=0;k<d.length;k++)d[k]=(Math.random()*2-1)*Math.pow(1-k/d.length,3);
     const ns=c.createBufferSource();ns.buffer=n;
-    const bp=c.createBiquadFilter();bp.type='bandpass';bp.frequency.value=3800*pitch;bp.Q.value=1.4;
-    const gn=c.createGain();gn.gain.setValueAtTime(vol*1.5,t);gn.gain.exponentialRampToValueAtTime(.0001,t+.012);
+    const bp=c.createBiquadFilter();bp.type='bandpass';bp.frequency.value=V.nf*pitch;bp.Q.value=V.nq;
+    const gn=c.createGain();gn.gain.setValueAtTime(vol*1.5,t);gn.gain.exponentialRampToValueAtTime(.0001,t+V.nd);
     ns.connect(bp);bp.connect(gn);gn.connect(c.destination);ns.start(t);
-    // 2) corpo del tasto: un 'tok' sordo e breve
     const o=c.createOscillator(),g=c.createGain();
-    o.type='sine';o.frequency.setValueAtTime(420*pitch,t);o.frequency.exponentialRampToValueAtTime(140*pitch,t+.035);
-    g.gain.setValueAtTime(vol*1.3,t);g.gain.exponentialRampToValueAtTime(.0001,t+.045);
-    o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.06);
-    // 3) piccolo 'ping' tecnico in cima, tipo interfaccia di gioco
+    o.type='sine';o.frequency.setValueAtTime(V.b0*pitch,t);o.frequency.exponentialRampToValueAtTime(V.b1*pitch,t+V.bd*.8);
+    g.gain.setValueAtTime(vol*1.3,t);g.gain.exponentialRampToValueAtTime(.0001,t+V.bd);
+    o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+V.bd+.02);
     const o2=c.createOscillator(),g2=c.createGain();
-    o2.type='square';o2.frequency.value=2600*pitch;
-    g2.gain.setValueAtTime(vol*.18,t+.003);g2.gain.exponentialRampToValueAtTime(.0001,t+.03);
-    o2.connect(g2);g2.connect(c.destination);o2.start(t);o2.stop(t+.04);
+    o2.type=V.pt;o2.frequency.value=V.pf*pitch;
+    g2.gain.setValueAtTime(vol*V.pv,t+.003);g2.gain.exponentialRampToValueAtTime(.0001,t+V.pd);
+    o2.connect(g2);g2.connect(c.destination);o2.start(t);o2.stop(t+V.pd+.01);
   }catch(e){}
 }
 document.addEventListener('pointerdown',e=>{
