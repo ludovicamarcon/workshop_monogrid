@@ -493,7 +493,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   const camera=new THREE.PerspectiveCamera(42,1,.1,50);camera.position.set(0,.2,3.09);
   scene.add(new THREE.AmbientLight(0xffffff,.22));
   const key=new THREE.SpotLight(0xffffff,1,0,1.05,1);key.position.set(3,3.4,4.4);scene.add(key);scene.add(key.target);   // luce frontale, in alto a destra: cono ampio e sfumato = luce diffusa
-  const rim=new THREE.PointLight(0xffffff,1);rim.position.set(-3.2,-2.4,-2.2);scene.add(rim);    // luce da dietro, in basso
+  const rim=new THREE.PointLight(0xffffff,1);rim.position.set(-1.6,-1.2,-6);scene.add(rim);    // luce da dietro, in basso
 
   // ambiente per i riflessi (metallo, vetro): cielo chiaro, orizzonte, pavimento scuro e "softbox"
   function makeEnv(){
