@@ -22,3 +22,6 @@ Poi apri http://localhost:8080 (consigliato Chrome o Safari, a schermo intero pe
 ## Per collegare il passo successivo
 Alla conferma la scelta viene salvata in `localStorage` con chiave `guida-unirsm5`:
 `{cur, done, P:[{h,w,a,name} x4]}`. `cur` è l'indice dell'insetto (0 farfalla, 1 coccinella, 2 ape, 3 libellula), `h` il colore (0-359), `w` le ali (0,1,2 = 2,4,6), `a` lo stile antenne (0-3).
+
+## Demo «Personalizza la tua guida» (insetti 3D iridescenti)
+Cartella `demo-personalizza-guida/`: guida su iPad + schermo 9:16 con l'insetto finale (anche ibridi di due insetti), effetto cromato con morphing dei colori. `sito/` è la versione pronta (online su `/demo-personalizza-guida/sito/`), `progetto/` il codice (Vue 3 + Vite + Three.js). Istruzioni in `demo-personalizza-guida/LEGGIMI.txt`.

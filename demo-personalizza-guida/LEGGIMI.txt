@@ -1,0 +1,8 @@
+DEMO «Personalizza la tua guida» (UNIRSMDESIGN)
+
+sito/      versione pronta: va servita da un piccolo server (non si apre con doppio clic).
+           Esempio: dentro la cartella sito scrivere  npx serve   oppure  python3 -m http.server
+progetto/  codice sorgente (Vue 3 + Vite + Three.js + Tweakpane).
+           npm install   poi   npm run dev   (apre su http://localhost:5173)
+
+Gli insetti sono i modelli OBJ in progetto/consegna/mascotte-insetti.
