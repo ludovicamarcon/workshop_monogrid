@@ -1,0 +1,319 @@
+{
+ "note": "Coordinate three.js (Y verso l'alto), metri. Il suolo e' in giardino-suolo.bin (int16 LE, centimetri, -32768 = vuoto, righe lungo Z).",
+ "spawn": [
+  4.12,
+  1.02,
+  3.38
+ ],
+ "suolo": {
+  "file": "giardino-suolo.bin",
+  "x0": -50.0,
+  "z0": -60.0,
+  "cell": 0.25,
+  "nx": 464,
+  "nz": 416,
+  "pendenzaMax": 2.4
+ },
+ "punti": [
+  {
+   "id": "scritta-usm",
+   "nome": "Scritta USM",
+   "tipo": "oggetto",
+   "sorgente": "scritta_USM",
+   "pos": [
+    -18.12,
+    -2.01,
+    22.88
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "vasca-1",
+   "nome": "Vasca di pietra con rosmarino",
+   "tipo": "oggetto",
+   "sorgente": "orto_vasca_1",
+   "pos": [
+    0.88,
+    0.84,
+    5.12
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "vasca-2",
+   "nome": "Vasca di pietra con rosmarino",
+   "tipo": "oggetto",
+   "sorgente": "orto_vasca_2",
+   "pos": [
+    1.38,
+    0.8,
+    6.38
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "vasca-3",
+   "nome": "Vasca di pietra con rosmarino",
+   "tipo": "oggetto",
+   "sorgente": "orto_vasca_3",
+   "pos": [
+    7.88,
+    1.29,
+    1.38
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "albero-orto-1",
+   "nome": "Albero dell'orto 1",
+   "tipo": "oggetto",
+   "sorgente": "orto_albero_1",
+   "pos": [
+    -0.12,
+    0.7,
+    7.12
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "albero-orto-2",
+   "nome": "Albero dell'orto 2",
+   "tipo": "oggetto",
+   "sorgente": "orto_albero_2",
+   "pos": [
+    4.12,
+    0.95,
+    4.88
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "albero-orto-3",
+   "nome": "Albero dell'orto 3",
+   "tipo": "oggetto",
+   "sorgente": "orto_albero_3",
+   "pos": [
+    4.62,
+    1.11,
+    1.88
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "albero-orto-4",
+   "nome": "Albero dell'orto 4",
+   "tipo": "oggetto",
+   "sorgente": "orto_albero_4",
+   "pos": [
+    7.88,
+    1.31,
+    0.62
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "albero-orto-5",
+   "nome": "Albero dell'orto 5",
+   "tipo": "oggetto",
+   "sorgente": "orto_albero_5",
+   "pos": [
+    8.38,
+    1.45,
+    -2.88
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "cestino",
+   "nome": "Cestino",
+   "tipo": "oggetto",
+   "sorgente": "orto_cestino",
+   "pos": [
+    -2.12,
+    0.57,
+    7.62
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "parapetto",
+   "nome": "Parapetto di pietra",
+   "tipo": "oggetto",
+   "sorgente": "orto_parapetto",
+   "pos": [
+    5.12,
+    1.77,
+    0.62
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "lampione-2",
+   "nome": "Lampione",
+   "tipo": "oggetto",
+   "sorgente": "props_5 (lamp_grey/lamp_glass)",
+   "pos": [
+    -5.88,
+    -1.03,
+    11.62
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "lampione-3",
+   "nome": "Lampione",
+   "tipo": "oggetto",
+   "sorgente": "props_5 (lamp_grey/lamp_glass)",
+   "pos": [
+    -17.62,
+    -2.03,
+    24.38
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "paletto-rosso",
+   "nome": "Paletto rosso",
+   "tipo": "oggetto",
+   "sorgente": "props_5 (red_paint)",
+   "pos": [
+    -9.88,
+    -0.57,
+    12.88
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "bidone",
+   "nome": "Bidone",
+   "tipo": "oggetto",
+   "sorgente": "props_5 (bin)",
+   "pos": [
+    -16.38,
+    -1.14,
+    20.12
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "bandiera-blu",
+   "nome": "Bandiera blu sul tetto",
+   "tipo": "oggetto",
+   "sorgente": "7_vegetazione_dettagli_flag_blue",
+   "pos": [
+    29.38,
+    3.0,
+    -20.88
+   ],
+   "raggio": 3.5
+  },
+  {
+   "id": "casa_ala_A",
+   "nome": "Casa, ala A",
+   "tipo": "edificio",
+   "sorgente": "casa_ala_A",
+   "pos": [
+    -6.62,
+    -0.27,
+    9.12
+   ],
+   "raggio": 4.5
+  },
+  {
+   "id": "corpo_nord",
+   "nome": "Corpo nord",
+   "tipo": "edificio",
+   "sorgente": "corpo_nord",
+   "pos": [
+    5.62,
+    1.55,
+    -4.62
+   ],
+   "raggio": 4.5
+  },
+  {
+   "id": "casotto_NE",
+   "nome": "Casotto nord-est",
+   "tipo": "edificio",
+   "sorgente": "casotto_NE",
+   "pos": [
+    15.62,
+    4.0,
+    -6.12
+   ],
+   "raggio": 4.5
+  },
+  {
+   "id": "edificio_est_corpo",
+   "nome": "Edificio est",
+   "tipo": "edificio",
+   "sorgente": "edificio_est_corpo",
+   "pos": [
+    23.88,
+    2.84,
+    2.88
+   ],
+   "raggio": 4.5
+  },
+  {
+   "id": "edificio_est_ala_L",
+   "nome": "Edificio est, ala L",
+   "tipo": "edificio",
+   "sorgente": "edificio_est_ala_L",
+   "pos": [
+    43.88,
+    3.0,
+    3.12
+   ],
+   "raggio": 4.5
+  },
+  {
+   "id": "edificio_est_passerella",
+   "nome": "Passerella",
+   "tipo": "edificio",
+   "sorgente": "edificio_est_passerella",
+   "pos": [
+    8.88,
+    2.89,
+    -8.12
+   ],
+   "raggio": 4.5
+  },
+  {
+   "id": "terrazza_NE",
+   "nome": "Terrazza nord-est",
+   "tipo": "edificio",
+   "sorgente": "terrazza_NE",
+   "pos": [
+    17.88,
+    3.0,
+    -3.88
+   ],
+   "raggio": 4.5
+  },
+  {
+   "id": "terrazza_SE",
+   "nome": "Terrazza sud-est",
+   "tipo": "edificio",
+   "sorgente": "terrazza_SE",
+   "pos": [
+    13.38,
+    0.3,
+    8.38
+   ],
+   "raggio": 4.5
+  },
+  {
+   "id": "laboratorio",
+   "nome": "Laboratorio USMA Radio",
+   "tipo": "laboratorio",
+   "sorgente": "casa_ala_B (porta in 2.4,-25.3)",
+   "pos": [
+    2.88,
+    -1.42,
+    25.38
+   ],
+   "raggio": 3.5
+  }
+ ]
+}
