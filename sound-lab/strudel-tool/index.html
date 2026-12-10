@@ -335,7 +335,7 @@ const hz=m=>440*Math.pow(2,(m-69)/12);
 function applyMix(){
   if(!ctx)return;
   filt.frequency.setTargetAtTime(250*Math.pow(16000/250,glob.filt/100),ctx.currentTime,.03);
-  out.gain.setTargetAtTime(Math.pow(glob.vol/100,1.5),ctx.currentTime,.03);
+  out.gain.setTargetAtTime(1.5*glob.vol/100,ctx.currentTime,.03);   // curva piu dolce e piu forte: a 70% e' quasi il doppio di prima, a 15% quasi 4 volte
   dly.delayTime.setTargetAtTime(60/st[cur].bpm*.75,ctx.currentTime,.05);
 }
 function tone(type,f,t,o){
