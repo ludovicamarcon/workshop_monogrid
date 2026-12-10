@@ -123,6 +123,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
   #knobs{grid-template-columns:repeat(4,1fr)}
   .opt{flex-direction:column;align-items:flex-start}
   .fixbar{top:auto;bottom:max(14px,env(safe-area-inset-bottom));right:auto;left:max(14px,env(safe-area-inset-left))}
+  .matbar{justify-content:flex-end}   /* il menu materiali sta a destra, lontano dal pulsante Nascondi pannelli */
 }
 
 /* iPhone e schermi stretti */
@@ -172,9 +173,11 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
 .dd-item.on{color:var(--tx);box-shadow:inset 2px 0 0 var(--tx)}
 
 /* equalizzatore: tre slider (bassi, medi, alti) */
-.eq{display:grid;gap:8px;min-width:210px}
-.eqr{display:grid;grid-template-columns:48px 1fr 56px;align-items:center;gap:10px;font-family:var(--mono,monospace);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
-.eqr label{color:var(--mut)}
+.eq{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 18px;margin-bottom:14px}
+.eqr{display:grid;grid-template-columns:1fr auto;grid-template-areas:'l v' 's s';align-items:center;gap:0 8px;font-family:var(--mono,monospace);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.eqr label{grid-area:l;color:var(--mut)}
+.eqr output{grid-area:v}
+.eqr input{grid-area:s}
 .eqr output{text-align:right;font-variant-numeric:tabular-nums;color:var(--tx)}
 .eqr input{-webkit-appearance:none;appearance:none;width:100%;height:22px;margin:0;background:transparent;cursor:pointer}
 .eqr input::-webkit-slider-runnable-track{height:1px;background:var(--tx);opacity:.7}
@@ -252,6 +255,8 @@ select{border-radius:3px;background:transparent;font-family:var(--mono);font-siz
   <p class="sect s1">Parametri</p>
   <div class="knobs" id="knobs"></div>
   <div class="beat">
+    <p class="sect s2">Equalizzatore</p>
+    <div class="eq" id="eq"></div>
     <p class="sect s2">Beat (16 step)</p>
     <div class="grid" id="grid"></div>
     <div class="row">
@@ -263,7 +268,6 @@ select{border-radius:3px;background:transparent;font-family:var(--mono);font-siz
     <div class="opt"><h2>Strati</h2><div class="chips" id="layers"></div></div>
     <div class="opt"><h2>Visualizzatore</h2><div class="chips" id="vizs"></div></div>
     <div class="opt"><h2>Fondo</h2><div class="chips" id="bgs"></div></div>
-    <div class="opt eqbox"><h2>Equalizzatore</h2><div class="eq" id="eq"></div></div>
   </div>
   <div class="savebar"><button class="big" id="confirm">CONFERMA</button><span id="saved"></span></div>
 </div>
