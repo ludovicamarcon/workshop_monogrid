@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strudel Tool</title>
+<script src="https://unpkg.com/@strudel/web@1.2.6"></script>
+<style>
+:root{--bg:#0e0f14;--card:#171923;--line:#2a2d3b;--tx:#e8eaf2;--mut:#8b90a5;--ac:#ff4d6d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;padding:20px;max-width:900px;margin-inline:auto}
+h1{font-size:20px;margin:0 0 4px}
+p.sub{color:var(--mut);margin:0 0 18px}
+.tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:18px}
+.tr{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;text-align:left;color:inherit;cursor:pointer;font:inherit}
+.tr b{display:block;font-size:18px}
+.tr span{color:var(--mut);font-size:13px}
+.tr.on{border-color:var(--ac);box-shadow:0 0 24px -8px var(--ac)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:14px}
+.knobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:20px;justify-items:center}
+.knob{display:flex;flex-direction:column;align-items:center;gap:6px;user-select:none;touch-action:none;outline:none}
+.knob svg{cursor:ns-resize}
+.knob:focus-visible svg{filter:drop-shadow(0 0 6px var(--ac))}
+.knob .name{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+.knob .val{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.knob .hint{font-size:11px;color:var(--mut)}
+.play{display:flex;gap:10px;align-items:center}
+button.big{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:10px 22px;font:inherit;font-weight:600;cursor:pointer}
+button.big.stop{background:var(--line)}
+#msg{color:var(--mut);font-size:13px}
+.err{color:#ff8a8a!important}
+</style>
+</head>
+<body>
+<h1>Strudel Tool</h1>
+<p class="sub">Scegli una traccia, premi Play e gira le manopole: il suono cambia subito.</p>
+<div class="tracks" id="tracks"></div>
+<div class="panel">
+  <div class="play"><button class="big" id="play">▶ Play</button><span id="msg">Caricamento…</span></div>
+</div>
+<div class="panel">
+  <div class="knobs" id="knobs"></div>
+  <p class="sub" style="margin:16px 0 0;text-align:center;font-size:12px">Trascina su e giù, usa la rotellina o le frecce. Un clic sulla manopola la riporta al valore di partenza.</p>
+</div>
+
+<script>
+const TRACKS = [
+  {file:'1-pulse.js', name:'Pulse', desc:'House · La min'},
+  {file:'2-drift.js', name:'Drift', desc:'Lo-fi · Re min'},
+  {file:'3-neon.js',  name:'Neon',  desc:'Synthwave · Mi min'},
+  {file:'4-glass.js', name:'Glass', desc:'Ambient · Do magg'}
+];
+const KNOBS = [
+  {key:'bpm',    label:'BPM',    unit:'',   step:1},
+  {key:'beats',  label:'Beats',  unit:'',   step:1},
+  {key:'tono',   label:'Tono',   unit:' st',step:1},
+  {key:'filtro', label:'Filtro', unit:' Hz',step:100}
+];
+const $ = id => document.getElementById(id);
+const msg = t => { $('msg').textContent = t; $('msg').className = ''; };
+const fail = t => { $('msg').textContent = t; $('msg').className = 'err'; };
+
+let current = 0, playing = false, ready = null, timer = null;
+const sources = [], params = [];   // params[i][key] = {min,max,def,val}
+
+async function loadTracks(){
+  for (let i = 0; i < TRACKS.length; i++){
+    const r = await fetch('../strudel/' + TRACKS[i].file);
+    if (!r.ok) throw new Error('Non trovo ' + TRACKS[i].file);
+    const code = await r.text();
+    sources[i] = code; params[i] = {};
+    for (const k of KNOBS){
+      const m = code.match(new RegExp('const\\s+' + k.key + '\\s*=\\s*(-?\\d+(?:\\.\\d+)?)[^\\n]*?//\\s*(-?\\d+)\\s*[–-]\\s*\\+?(-?\\d+)'));
+      if (!m) throw new Error('Intervallo di ' + k.key + ' non trovato in ' + TRACKS[i].file);
+      params[i][k.key] = {def:+m[1], val:+m[1], min:+m[2], max:+m[3]};
+    }
+  }
+}
+
+function buildCode(i){
+  let code = sources[i];
+  for (const k of KNOBS)
+    code = code.replace(new RegExp('(const\\s+' + k.key + '\\s*=\\s*)-?\\d+(?:\\.\\d+)?'), '$1' + params[i][k.key].val);
+  return code;
+}
+
+function pushToStrudel(){
+  if (!playing) return;
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    try { await evaluate(buildCode(current)); }
+    catch(e){ fail('Errore: ' + e.message); }
+  }, 80);
+}
+
+/* ---- manopole ---- */
+const knobEls = {};
+function makeKnob(k){
+  const el = document.createElement('div');
+  el.className = 'knob'; el.tabIndex = 0;
+  el.innerHTML = `<span class="name">${k.label}</span>
+    <svg width="96" height="96" viewBox="-48 -48 96 96">
+      <circle r="38" fill="#0e0f14" stroke="#2a2d3b" stroke-width="3"/>
+      <path class="arc" fill="none" stroke="#ff4d6d" stroke-width="4" stroke-linecap="round"/>
+      <g class="ptr"><line y1="-12" y2="-32" stroke="#e8eaf2" stroke-width="4" stroke-linecap="round"/></g>
+    </svg>
+    <span class="val"></span><span class="hint"></span>`;
+  $('knobs').appendChild(el);
+  knobEls[k.key] = el;
+
+  const P = () => params[current][k.key];
+  const setVal = v => {
+    const p = P();
+    v = Math.round(v / k.step) * k.step;
+    v = Math.min(p.max, Math.max(p.min, v));
+    if (v === p.val) return;
+    p.val = v; render(k.key); pushToStrudel();
+  };
+  const stepsRange = () => (P().max - P().min) / k.step;
+
+  let startY, startV, moved;
+  el.addEventListener('pointerdown', e => {
+    el.setPointerCapture(e.pointerId); startY = e.clientY; startV = P().val; moved = false;
+  });
+  el.addEventListener('pointermove', e => {
+    if (startY == null) return;
+    const dy = startY - e.clientY;
+    if (Math.abs(dy) > 3) moved = true;
+    if (moved) setVal(startV + (dy / 150) * (P().max - P().min));
+  });
+  el.addEventListener('pointerup', () => {
+    if (!moved) setVal(P().def);          // clic = valore di partenza
+    startY = null;
+  });
+  el.addEventListener('wheel', e => { e.preventDefault(); setVal(P().val + (e.deltaY < 0 ? 1 : -1) * k.step); }, {passive:false});
+  el.addEventListener('keydown', e => {
+    const d = {ArrowUp:1, ArrowRight:1, ArrowDown:-1, ArrowLeft:-1}[e.key];
+    if (d){ e.preventDefault(); setVal(P().val + d * k.step); }
+  });
+}
+
+function render(key){
+  const k = KNOBS.find(x => x.key === key), p = params[current][key], el = knobEls[key];
+  const t = (p.val - p.min) / (p.max - p.min);
+  const a0 = -135, a = a0 + t * 270;
+  const pt = d => { const r = d * Math.PI / 180; return [(38 * Math.sin(r)).toFixed(2), (-38 * Math.cos(r)).toFixed(2)]; };
+  const [x0,y0] = pt(a0), [x1,y1] = pt(a);
+  el.querySelector('.arc').setAttribute('d', t > 0 ? `M${x0} ${y0} A38 38 0 ${a - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}` : '');
+  el.querySelector('.ptr').setAttribute('transform', `rotate(${a})`);
+  el.querySelector('.val').textContent = (p.val > 0 && key === 'tono' ? '+' : '') + p.val + k.unit;
+  el.querySelector('.hint').textContent = p.min + ' – ' + p.max;
+}
+
+function selectTrack(i){
+  current = i;
+  [...$('tracks').children].forEach((b, j) => b.classList.toggle('on', j === i));
+  KNOBS.forEach(k => render(k.key));
+  pushToStrudel();
+}
+
+/* ---- avvio ---- */
+$('play').onclick = async () => {
+  try {
+    if (!playing){
+      await ready;
+      playing = true;
+      $('play').textContent = '■ Stop'; $('play').classList.add('stop');
+      msg('In riproduzione: ' + TRACKS[current].name);
+      await evaluate(buildCode(current));
+    } else {
+      playing = false; hush();
+      $('play').textContent = '▶ Play'; $('play').classList.remove('stop');
+      msg('Fermo');
+    }
+  } catch(e){ fail('Errore: ' + e.message); }
+};
+
+(async () => {
+  try {
+    TRACKS.forEach((t, i) => {
+      const b = document.createElement('button');
+      b.className = 'tr'; b.innerHTML = `<b>${t.name}</b><span>${t.desc}</span>`;
+      b.onclick = () => { selectTrack(i); if (playing) msg('In riproduzione: ' + t.name); };
+      $('tracks').appendChild(b);
+    });
+    await loadTracks();
+    KNOBS.forEach(makeKnob);
+    selectTrack(0);
+    ready = initStrudel({prebake: () => samples('github:tidalcycles/dirt-samples')});
+    msg('Pronto: premi Play');
+  } catch(e){ fail('Errore: ' + e.message + (location.protocol === 'file:' ? ' (apri la pagina da un server, non dal file)' : '')); }
+})();
+</script>
+</body>
+</html>
