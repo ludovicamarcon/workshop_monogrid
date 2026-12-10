@@ -49,14 +49,14 @@ export function useRoom(getRoom, role, onMessage) {
     return false
   }
   // direzione del joystick: al massimo 20 volte al secondo; un valore (0,0) passa sempre
-  let lastInput = 0, lastX = 0, lastY = 0
-  const sendInput = (x, y) => {
+  let lastInput = 0, lastX = 0, lastY = 0, lastZ = 0
+  const sendInput = (x, y, z = 0) => {
     const now = performance.now()
-    const stop = x === 0 && y === 0
+    const stop = x === 0 && y === 0 && z === 0
     if (!stop && now - lastInput < 50) return false
-    if (stop && lastX === 0 && lastY === 0 && now - lastInput < 400) return false
-    lastInput = now; lastX = x; lastY = y
-    return send({ type: 'input', x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 })
+    if (stop && lastX === 0 && lastY === 0 && lastZ === 0 && now - lastInput < 400) return false
+    lastInput = now; lastX = x; lastY = y; lastZ = z
+    return send({ type: 'input', x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, z })
   }
   // chiude e (se non fermato) riapre su un'altra stanza
   function reconnect() {

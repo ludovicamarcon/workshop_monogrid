@@ -154,7 +154,7 @@ export class Room extends DurableObject<Env> {
       let x = unit(msg.x), y = unit(msg.y)
       const len = Math.hypot(x, y)
       if (len > 1) { x /= len; y /= len }
-      this.relay('totem', { type: 'input', x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 })
+      this.relay('totem', { type: 'input', x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100, z: Math.sign(unit(msg.z)) })
       return
     }
     if (msg.type === 'interact' && role === 'console') { this.relay('totem', { type: 'interact' }); return }

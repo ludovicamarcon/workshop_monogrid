@@ -61,18 +61,18 @@ function confirm() { flush(); send({ type: 'done' }) }
 function edit() { stopStick(); step.value = 'custom'; patch({ insect: { cur: local.insect.cur } }) }
 
 // joystick: la direzione parte a 20 volte al secondo finche' il dito e' sul cerchio
-const stick = { x: 0, y: 0 }
+const stick = { x: 0, y: 0, z: 0 }
 let stickTimer = 0
-function onStick(v) {
-  stick.x = v.x; stick.y = v.y
-  if (!stickTimer) stickTimer = setInterval(() => sendInput(stick.x, stick.y), 50)
-  sendInput(stick.x, stick.y)
-  if (!v.x && !v.y) { clearInterval(stickTimer); stickTimer = 0 }
+function pushStick() {
+  if (!stickTimer) stickTimer = setInterval(() => sendInput(stick.x, stick.y, stick.z), 50)
+  sendInput(stick.x, stick.y, stick.z)
+  if (!stick.x && !stick.y && !stick.z) { clearInterval(stickTimer); stickTimer = 0 }
 }
-function stopStick() { stick.x = stick.y = 0; clearInterval(stickTimer); stickTimer = 0; sendInput(0, 0) }
+function onStick(v) { stick.x = v.x; stick.y = v.y; pushStick() }
+const onLift = z => { stick.z = z; pushStick() }
+function stopStick() { stick.x = stick.y = stick.z = 0; clearInterval(stickTimer); stickTimer = 0; sendInput(0, 0) }
 watch(status, s => { if (s === 'open') sendInput(0, 0) })
 onBeforeUnmount(() => clearInterval(stickTimer))
-const interact = () => { if (near.value) send({ type: 'interact' }) }
 const inLab = computed(() => step.value === 'play' && state.value?.scene === 'laboratorio')
 const guida = computed(() => state.value?.guida || { stato: 'va', dist: 0 })
 const atLab = computed(() => near.value?.tipo === 'laboratorio') // alla porta: «Interagisci» diventa «Entra nel laboratorio»
@@ -174,8 +174,9 @@ const sliders = [
           <button class="link" type="button" @click="endSession">Termina sessione</button>
         </div>
       </div>
-      <div class="right">
-        <button class="btn go act" :class="{ enter: atLab }" type="button" :disabled="!near" @click="interact">{{ atLab ? 'Entra nel laboratorio' : 'Interagisci' }}</button>
+      <div class="right lift">
+        <button v-for="b in [{ z: 1, t: 'Su' }, { z: -1, t: 'Giù' }]" :key="b.z" class="btn go act" type="button"
+                @pointerdown="onLift(b.z)" @pointerup="onLift(0)" @pointercancel="onLift(0)" @pointerleave="onLift(0)" @contextmenu.prevent>{{ b.t }}</button>
       </div>
     </section>
 
@@ -241,6 +242,8 @@ input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;bac
 .play{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(130px,.55fr);gap:clamp(12px,3vw,32px);align-items:center;overscroll-behavior:none;touch-action:none}
 .left,.right{display:flex;align-items:center;justify-content:center;height:100%}
 .right .act{width:100%;height:min(100%,72svh);max-height:220px;font-size:clamp(18px,5svh,24px);border-radius:32px}
+.right.lift{flex-direction:column;justify-content:space-between;gap:12px;padding:8px 0}
+.right.lift .act{height:auto;flex:1;max-height:none}
 .mid{display:flex;flex-direction:column;gap:6px;text-align:center;align-items:center;justify-content:center;min-width:0}
 .near{margin:0;font:600 clamp(18px,6svh,24px)/1.2 Inter,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
 .poi{margin:0;min-height:1.3em;font-size:14px;color:var(--mute)}

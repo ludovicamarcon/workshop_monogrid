@@ -28,13 +28,13 @@ watch(joinUrl, async u => { qr.value = await QRCode.toDataURL(u, { margin: 1, wi
 
 // direzione del joystick (arriva dal telefono) e punto di interesse vicino
 const { status, state, peers, send, reconnect } = useRoom(() => room.value, 'totem', (m) => onMessage(m))
-const ctrl = { x: 0, y: 0, t: 0 }
+const ctrl = { x: 0, y: 0, z: 0, t: 0 }
 const near = ref(null)
 const toast = ref('')
 let toastTimer = 0
 function onMessage(m) {
   if (m.type === 'reset' || (m.type === 'error' && m.code === 'ended')) restart()
-  if (m.type === 'input') { ctrl.x = Number(m.x) || 0; ctrl.y = Number(m.y) || 0; ctrl.t = performance.now() }
+  if (m.type === 'input') { ctrl.x = Number(m.x) || 0; ctrl.y = Number(m.y) || 0; ctrl.z = Number(m.z) || 0; ctrl.t = performance.now() }
   if (m.type === 'interact') interact()
 }
 
