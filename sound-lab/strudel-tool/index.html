@@ -159,8 +159,10 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
 /* menu a tendina dei materiali (fatto a mano, per dare un click quando il cursore passa sulle voci) */
 #mat{display:none}
 .panel.stagep{z-index:4}   /* il menu a tendina deve stare sopra il pannello dei parametri */
-.dd{position:relative;display:inline-block}
+.dd{position:relative;display:inline-block;vertical-align:middle}
 .dd-btn{font:inherit;font-family:var(--mono,monospace);font-size:13px;color:var(--tx);background:transparent;border:1px solid var(--tx);border-radius:3px;padding:7px 34px 7px 12px;min-height:36px;cursor:pointer;text-align:left;position:relative}
+.dd-btn{display:grid;min-width:100%}
+.dd-t{grid-area:1/1;white-space:nowrap}
 .dd-btn::after{content:'';position:absolute;right:13px;top:50%;width:6px;height:6px;border:solid var(--tx);border-width:0 1.5px 1.5px 0;transform:translateY(-70%) rotate(45deg)}
 .dd.open .dd-btn::after{transform:translateY(-20%) rotate(225deg)}
 .dd-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;display:none;background:var(--bg);border:1px solid var(--tx);border-radius:3px;box-shadow:0 0 0 3px var(--bg),0 0 0 4px var(--line);padding:3px}
@@ -719,7 +721,8 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
       list.appendChild(b);
     });
     const items=[...list.children];
-    function sync(){btn.textContent=sel.selectedOptions[0].textContent;items.forEach(b=>b.classList.toggle('on',b.dataset.v===sel.value))}
+    function sync(){   // il pulsante e' sempre largo come la voce piu lunga: tutte le voci stanno nella stessa cella, solo quella scelta si vede
+      btn.innerHTML=[...sel.options].map(o=>`<span class="dd-t"${o.value===sel.value?'':' style="visibility:hidden"'}>${o.textContent}</span>`).join('');items.forEach(b=>b.classList.toggle('on',b.dataset.v===sel.value))}
     function close(){dd.classList.remove('open');btn.setAttribute('aria-expanded','false')}
     btn.onclick=()=>{const o=!dd.classList.contains('open');dd.classList.toggle('open',o);btn.setAttribute('aria-expanded',o)};
     sel.addEventListener('change',sync);sync();
