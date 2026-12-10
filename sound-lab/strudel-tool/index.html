@@ -578,18 +578,17 @@ const EQR={lowshelf:[40,500],peaking:[FMIN,FMAX],highshelf:[1500,15000]};   // i
   const setNode=(i,e)=>{const o=glob.eqn[i],[px,py]=pt(e),r=EQR[o.t];
     o.f=Math.min(r[1],Math.max(r[0],eqFreqAt(Math.min(1,Math.max(0,px)),1)));
     o.g=Math.round(Math.min(12,Math.max(-12,(.5-py)/.8*24))*2)/2;applyMix()};
-  let touchDrag=false;
-  addEventListener('pointermove',e=>{if(eqGrab&&eqSel>=0)setNode(eqSel,e)});   // il nodo preso segue il cursore anche senza tenere premuto
+  addEventListener('pointermove',e=>{if(eqGrab&&eqSel>=0)setNode(eqSel,e)});   // il nodo preso segue il cursore finche tieni premuto
   hit.addEventListener('pointermove',e=>{if(!eqGrab)eqHover=near(e)});
   hit.addEventListener('pointerleave',()=>{if(!eqGrab)eqHover=-1});
-  hit.addEventListener('pointerdown',e=>{
-    if(eqGrab){eqGrab=false;uiClick(.9,.03);return}                       // secondo clic: rilascia il nodo
+  hit.addEventListener('pointerdown',e=>{                                    // premi su un nodo: lo prendi; lo rilasci lasciando il pulsante
     const i=near(e);
-    if(i>=0){eqSel=i;eqGrab=true;touchDrag=e.pointerType!=='mouse';uiClick(1.1,.03)}   // clic su un nodo: lo prende
-    else if(glob.eqn.length<8){                                              // clic sulla barra: nuovo nodo
-      glob.eqn.push({t:'peaking',f:1000,g:0,q:1});eqSel=glob.eqn.length-1;setNode(eqSel,e);uiClick(1.2,.03)}
+    if(i>=0){eqSel=i;eqGrab=true;uiClick(1.1,.03)}
+    else if(glob.eqn.length<8){                                              // premi sulla barra: nuovo nodo, che puoi subito trascinare
+      glob.eqn.push({t:'peaking',f:1000,g:0,q:1});eqSel=glob.eqn.length-1;eqGrab=true;setNode(eqSel,e);uiClick(1.2,.03)}
   });
-  addEventListener('pointerup',e=>{if(touchDrag&&eqGrab){eqGrab=false;touchDrag=false}});   // col dito: si trascina e si rilascia alzando il dito
+  addEventListener('pointerup',()=>{eqGrab=false});
+  addEventListener('pointercancel',()=>{eqGrab=false});
   addEventListener('keydown',e=>{
     if((e.key==='Backspace'||e.key==='Delete')&&eqSel>=0&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')){
       e.preventDefault();glob.eqn.splice(eqSel,1);eqSel=-1;eqGrab=false;eqHover=-1;applyMix();uiClick(.7,.03)}
@@ -630,7 +629,7 @@ function frame(t){
     vc.fillStyle=ink;const fr=o.f,t=(fr>=1000?(fr/1000).toFixed(fr>=10000?0:1)+'k':Math.round(fr))+' Hz  '+(g>0?'+':'')+g.toFixed(1)+' dB';
     if(a||eqHover===i){const tw=vc.measureText(t).width;vc.fillText(t,Math.min(w-tw-4*d,Math.max(4*d,x-tw/2)),y<h*.3?y+20*d:y-12*d)}
   });
-  vc.fillStyle=ink;vc.globalAlpha=.4;{const ht=eqGrab?'clic per rilasciare':'clic: prendi / nuovo nodo · backspace: elimina';vc.fillText(ht,w-vc.measureText(ht).width-8*d,h-4*d)}
+  vc.fillStyle=ink;vc.globalAlpha=.4;{const ht=eqGrab?'rilascia per lasciare il nodo':'trascina un nodo · clic sulla barra: nuovo nodo · backspace: elimina';vc.fillText(ht,w-vc.measureText(ht).width-8*d,h-4*d)}
   vc.globalAlpha=1;
 }
 $('hide').onclick=()=>{document.body.classList.toggle('hide');$('hide').textContent=document.body.classList.contains('hide')?'Mostra pannelli':'Nascondi pannelli'};
