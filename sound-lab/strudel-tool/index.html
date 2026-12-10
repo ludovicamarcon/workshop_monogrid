@@ -14,7 +14,8 @@ body.light{--bg:#eceef3;--card:#ffffff;--line:#c9cdda;--tx:#1a1c25;--mut:#5d6378
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;max-width:900px;margin-inline:auto;
   padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
-#viz{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
+#viz{position:absolute;left:0;bottom:30px;width:100%;height:22%;z-index:0;display:block;pointer-events:none}
+.stage{isolation:isolate}.stage canvas:not(#viz){position:relative;z-index:1}
 .head,.tracks,.panel{position:relative;z-index:1}
 h1{font-size:20px;margin:0 0 4px}
 p.sub{color:var(--mut);margin:0 0 16px}
@@ -269,7 +270,6 @@ select{border-radius:3px;background:transparent;font-family:var(--mono);font-siz
   </div>
   <div class="opts">
     <div class="opt"><h2>Strati</h2><div class="chips" id="layers"></div></div>
-    <div class="opt"><h2>Visualizzatore</h2><div class="chips" id="vizs"></div></div>
     <div class="opt"><h2>Fondo</h2><div class="chips" id="bgs"></div></div>
   </div>
   <div class="savebar"><button class="big" id="confirm">CONFERMA</button><span id="saved"></span></div>
@@ -545,18 +545,15 @@ $('rand').onclick=()=>{const d=st[cur].d;
   d.h=d.h.map(()=>Math.random()<.55);buildGrid()};
 
 // ---------- VISUALIZER (stile Windows Media Player) ----------
-const VZ=['Barre','Onda','Bagliore','Particelle'];
+const VZ=['Barre'];   // un solo visualizzatore: barre sottili dentro la finestra della sfera
 let vz=0,light=false;
 const cv=$('viz'),vc=cv.getContext('2d');
 const NB=56,peaks=new Float32Array(NB);
 const parts=Array.from({length:160},()=>({a:Math.random()*6.283,r:Math.random(),s:.2+Math.random()*.8}));
-function sizeCv(){const d=devicePixelRatio||1;cv.width=innerWidth*d;cv.height=innerHeight*d}
-addEventListener('resize',sizeCv);sizeCv();
-function buildViz(){
-  $('vizs').innerHTML='';
-  VZ.forEach((n,i)=>{const b=document.createElement('button');b.className='chip'+(i===vz?' on':'');b.textContent=n;
-    b.onclick=()=>{vz=i;vc.clearRect(0,0,cv.width,cv.height);buildViz()};$('vizs').appendChild(b)});
-}
+function sizeCv(){const d=devicePixelRatio||1,r=cv.getBoundingClientRect();cv.width=Math.max(1,r.width*d);cv.height=Math.max(1,r.height*d)}
+const stageEl=$('stage');stageEl.insertBefore(cv,stageEl.firstChild);
+new ResizeObserver(sizeCv).observe(cv);addEventListener('resize',sizeCv);sizeCv();
+function buildViz(){}
 function bass(){let s=0;for(let i=1;i<9;i++)s+=fd[i];return s/8/255}
 function frame(t){
   requestAnimationFrame(frame);
@@ -566,59 +563,18 @@ function frame(t){
   else{fd=fd||new Uint8Array(512);td=td||new Uint8Array(1024);
     for(let i=0;i<fd.length;i++)fd[i]=fd[i]*.9;
     for(let i=0;i<td.length;i++)td[i]=128+(td[i]-128)*.9}
-  vc.globalCompositeOperation='source-over';
-  vc.fillStyle=(light?'rgba(236,238,243,':'rgba(10,11,16,')+(vz===1?.22:vz===0?.3:.18)+')';vc.fillRect(0,0,w,h);
-  vc.globalCompositeOperation=light?'multiply':'lighter';
-  const hi=light?'#1a1c25':'#fff',ink=hi;   // stile incisione: solo bianco (o nero nel fondo chiaro), linee sottili, niente colore ne' bagliori
-  const ts=t/1000,b=bass(),lw=Math.max(1,d);
-  vc.lineCap='butt';vc.shadowBlur=0;
-  if(vz===0){
-    const bw=w/NB;
-    for(let i=0;i<NB;i++){
-      const idx=Math.floor(Math.pow(i/NB,1.5)*fd.length*.65)+1;
-      const v=fd[idx]/255,bh=v*h*.7,x=i*bw+bw/2;
-      peaks[i]=Math.max(bh,peaks[i]-h*.004);
-      vc.strokeStyle=ink;vc.lineWidth=lw;vc.globalAlpha=.3+v*.6;
-      vc.beginPath();vc.moveTo(x,h);vc.lineTo(x,h-bh);vc.stroke();            // filo verticale
-      vc.globalAlpha=.9;vc.beginPath();vc.moveTo(x-bw*.28,h-peaks[i]-3*d);vc.lineTo(x+bw*.28,h-peaks[i]-3*d);vc.stroke();   // tacca del picco
-    }
-    vc.globalAlpha=1;
-  }else if(vz===1){
-    vc.lineWidth=lw;vc.strokeStyle=ink;
-    [1,.35].forEach((a,k)=>{
-      vc.globalAlpha=a;vc.beginPath();
-      for(let i=0;i<td.length;i+=4){
-        const x=i/td.length*w,y=h/2+(td[i]-128)/128*h*.35*(1-k*.45)+(k?Math.sin(ts*1.5+i*.01)*5*d:0);
-        i?vc.lineTo(x,y):vc.moveTo(x,y);
-      }
-      vc.stroke();
-    });
-    vc.globalAlpha=.25;vc.beginPath();vc.moveTo(0,h/2);vc.lineTo(w,h/2);vc.stroke();   // linea d'asse
-    vc.globalAlpha=1;
-  }else if(vz===2){
-    const cx=w/2,cy=h/2,R=Math.min(w,h)*.18*(1+b*.8);
-    vc.strokeStyle=ink;vc.lineWidth=lw;
-    for(let k=0;k<5;k++){vc.globalAlpha=.55-k*.09;vc.beginPath();vc.arc(cx,cy,R*(1+k*.45)+Math.sin(ts*2+k)*6*d,0,6.283);vc.stroke()}
-    const N=120;
-    for(let i=0;i<N;i++){
-      const a=i/N*6.283+ts*.25,v=fd[Math.floor(i/N*fd.length*.5)]/255,L=v*Math.min(w,h)*.3;
-      vc.globalAlpha=.2+v*.7;
-      vc.beginPath();vc.moveTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);vc.lineTo(cx+Math.cos(a)*(R+L),cy+Math.sin(a)*(R+L));vc.stroke();
-    }
-    vc.globalAlpha=1;
-  }else{
-    const cx=w/2,cy=h/2,M=Math.min(w,h);
-    vc.strokeStyle=ink;vc.fillStyle=ink;vc.lineWidth=lw;
-    parts.forEach((p,i)=>{
-      p.r+=p.s*(.0015+b*.02);if(p.r>1.1)p.r=.02;
-      p.a+=.002*p.s;
-      const v=fd[(i*3)%fd.length]/255,rr=p.r*M*.75*(1+b*.3),x=cx+Math.cos(p.a)*rr*1.5,y=cy+Math.sin(p.a)*rr;
-      vc.globalAlpha=Math.min(1,(1-p.r)*(.5+v));
-      if(i%3===0){vc.beginPath();vc.arc(x,y,(2+v*4)*d,0,6.283);vc.stroke()}   // cerchietti vuoti
-      else{vc.beginPath();vc.arc(x,y,(1+v*1.5)*d,0,6.283);vc.fill()}            // puntini
-    });
-    vc.globalAlpha=1;
+  vc.globalCompositeOperation='source-over';vc.clearRect(0,0,w,h);
+  const ink=light?'#1a1c25':'#fff',lw=Math.max(1,d);   // stile incisione: solo bianco (nero nel fondo chiaro), fili sottili
+  vc.shadowBlur=0;vc.strokeStyle=ink;vc.lineWidth=lw;
+  const bw=w/NB;
+  for(let i=0;i<NB;i++){
+    const idx=Math.floor(Math.pow(i/NB,1.5)*fd.length*.65)+1;
+    const v=fd[idx]/255,bh=v*h*.92,x=i*bw+bw/2;
+    peaks[i]=Math.max(bh,peaks[i]-h*.006);
+    vc.globalAlpha=.3+v*.6;vc.beginPath();vc.moveTo(x,h);vc.lineTo(x,h-bh);vc.stroke();            // filo verticale
+    vc.globalAlpha=.9;vc.beginPath();vc.moveTo(x-bw*.28,h-peaks[i]-2*d);vc.lineTo(x+bw*.28,h-peaks[i]-2*d);vc.stroke();   // tacca del picco
   }
+  vc.globalAlpha=1;
 }
 $('hide').onclick=()=>{document.body.classList.toggle('hide');$('hide').textContent=document.body.classList.contains('hide')?'Mostra pannelli':'Nascondi pannelli'};
 $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
