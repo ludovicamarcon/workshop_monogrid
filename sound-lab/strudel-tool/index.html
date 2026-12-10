@@ -695,6 +695,25 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   const mesh=new THREE.Mesh(geo,M.acciaio),meshBack=new THREE.Mesh(geo,M.vetroB);
   meshBack.visible=false;meshBack.renderOrder=0;mesh.renderOrder=1;
   const group=new THREE.Group();group.add(meshBack);group.add(mesh);scene.add(group);
+
+  // griglia 10x10 statica (pavimento + parete di fondo): non ruota con la sfera, resta ferma e da' profondita
+  const GN=10,GY=-1.9,GZ=-5.5,gpos=[],gbold=[];
+  const seg=(a,b,bold)=>{gpos.push(...a,...b);gbold.push(bold,bold)};
+  for(let i=0;i<=GN;i++){
+    const u=-GN/2+i,b=(i===0||i===GN)?1:0;
+    seg([u,GY,-GN/2+GZ+GN/2],[u,GY,GN/2+GZ+GN/2],b);              // pavimento: linee in profondita
+    seg([-GN/2,GY,u+GZ+GN/2],[GN/2,GY,u+GZ+GN/2],b);              // pavimento: linee trasversali
+    seg([u,GY,GZ],[u,GY+GN,GZ],b);                                   // parete: verticali
+    seg([-GN/2,GY+i,GZ],[GN/2,GY+i,GZ],b);                           // parete: orizzontali
+  }
+  const gg=new THREE.BufferGeometry();
+  gg.setAttribute('position',new THREE.Float32BufferAttribute(gpos,3));
+  gg.setAttribute('bold',new THREE.Float32BufferAttribute(gbold,1));
+  const gu={uCol:{value:new THREE.Color(1,1,1)},uA:{value:.5}};
+  const gridMesh=new THREE.LineSegments(gg,new THREE.ShaderMaterial({uniforms:gu,transparent:true,depthWrite:false,
+    vertexShader:'attribute float bold;varying float vB;varying vec3 vW;void main(){vB=bold;vW=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:'uniform vec3 uCol;uniform float uA;varying float vB;varying vec3 vW;void main(){float d=length(vW-vec3(0.0,-.5,-1.0));float f=1.0-smoothstep(3.0,8.5,d);gl_FragColor=vec4(uCol,(uA+vB*.4)*f);}'}));
+  gridMesh.renderOrder=-1;scene.add(gridMesh);
   // capelli: la sfera viene ridisegnata 30 volte, ogni volta un po' piu in fuori. Ogni strato mostra solo i fili
   // piu lunghi di lui, quindi i capelli sembrano veri ma costano poco. Gli strati condividono la stessa forma della sfera.
   const HAIR=44,hu={uLen:{value:.10},uDen:{value:150},uWind:{value:.4},uTime:{value:0},uCol:{value:new THREE.Color('#ff7aa8')},
@@ -820,6 +839,8 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
     }
     pos.needsUpdate=true;geo.computeVertexNormals();
     camera.position.z+=(baseZ/zoomV-camera.position.z)*Math.min(1,dt*10);
+    camera.position.y=camera.position.z*.2;camera.lookAt(0,-.15,0);   // punto di vista fisso, leggermente dall'alto: si vede il pavimento
+    gu.uCol.value.setScalar(light?0:1);gu.uA.value=light?.4:.5;
     group.rotation.y=spin+yaw;group.rotation.x=.25+pitch;
 
     // materiale: Tonalità = tinta, Filtro = lucidità, Volume = luce
