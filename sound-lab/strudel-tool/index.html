@@ -644,7 +644,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   stage.appendChild(renderer.domElement);
   const scene=new THREE.Scene();
-  const camera=new THREE.PerspectiveCamera(42,1,.1,50);camera.position.set(0,.2,4.64);
+  const camera=new THREE.PerspectiveCamera(42,1,.1,50);camera.position.set(0,-.3,4.64);
   scene.add(new THREE.AmbientLight(0xffffff,.05));
   const key=new THREE.SpotLight(0xffd2a0,1,0,1.05,1);key.position.set(3,3.4,4.4);scene.add(key);scene.add(key.target);   // luce frontale, in alto a destra: cono ampio e sfumato = luce diffusa
   const rim=new THREE.PointLight(0xffffff,1);rim.position.set(-1.6,-1.2,-6);scene.add(rim);    // luce da dietro, in basso
