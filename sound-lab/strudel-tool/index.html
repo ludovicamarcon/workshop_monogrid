@@ -229,7 +229,7 @@ const TR=[
 const toArr=s=>[...s].map(c=>c==='x');
 const st=TR.map(T=>({bpm:T.bpm,trans:0,d:{k:toArr(T.drums.k),s:toArr(T.drums.s),h:toArr(T.drums.h)}}));
 const layers={Batteria:true,Basso:true,Armonia:true,Melodia:true};
-const glob={filt:100,vol:70};
+const glob={filt:100,vol:70,tint:0};   // tint: tinta della sfera, uguale per tutte le tracce (l'ultimo valore dato alla Tonalita)
 let cur=0,playing=false,step=0,nextT=0,timer=null;
 const hits={k:0,s:0,h:0,b:0,p:0,m:0};      // impulsi reali, per la sfera
 
@@ -356,7 +356,7 @@ function buildLayers(){
 /* manopole */
 const KN=[
  {key:'bpm',  label:'BPM',      unit:'',    step:1, get:()=>({min:TR[cur].min,max:TR[cur].max,def:TR[cur].bpm,val:st[cur].bpm}), set:v=>{st[cur].bpm=v;applyMix()}},
- {key:'trans',label:'Tonalità', unit:' st', step:1, get:()=>({min:-6,max:6,def:0,val:st[cur].trans}), set:v=>{st[cur].trans=v}},
+ {key:'trans',label:'Tonalità', unit:' st', step:1, get:()=>({min:-6,max:6,def:0,val:st[cur].trans}), set:v=>{st[cur].trans=v;glob.tint=v}},
  {key:'filt', label:'Filtro',   unit:' %',  step:5, get:()=>({min:0,max:100,def:100,val:glob.filt}), set:v=>{glob.filt=v;applyMix()}},
  {key:'vol',  label:'Volume',   unit:' %',  step:5, get:()=>({min:0,max:100,def:70,val:glob.vol}), set:v=>{glob.vol=v;applyMix()}}
 ];
@@ -626,7 +626,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
     const S=st[cur],bpm=S.bpm,d=S.d;
     const lb=layers.Batteria?1:0,lB=layers.Basso?1:0,lA=layers.Armonia?1:0,lM=layers.Melodia?1:0;
     const kC=Math.min(1,cnt(d.k)/8),sC=Math.min(1,cnt(d.s)/4),hC=Math.min(1,cnt(d.h)/8);   // passi attivi nella griglia
-    const filtV=glob.filt/100,vol=glob.vol/100,hue=(S.trans+6)/12;
+    const filtV=glob.filt/100,vol=glob.vol/100,hue=(glob.tint+6)/12;
 
     // forza di ogni zona: passi attivi + strati + colpi reali + musica
     const sizeBase=.72+.12*lB+.2*lb*kC;
@@ -678,7 +678,7 @@ $('confirm').onclick=()=>{
   let s;try{s=JSON.parse(localStorage.getItem(SAVE_KEY))}catch(e){}
   if(!s)return;
   const i=TR.findIndex(T=>T.name===s.traccia);if(i<0)return;
-  st[i].bpm=s.bpm;st[i].trans=s.tonalita;st[i].d=s.beat;
+  st[i].bpm=s.bpm;st[i].trans=s.tonalita;glob.tint=s.tonalita;st[i].d=s.beat;
   glob.filt=s.filtro;glob.vol=s.volume;Object.assign(layers,s.strati);
   const v=VZ.indexOf(s.visualizzatore);if(v>=0)vz=v;
   if($('mat').querySelector('option[value="'+s.materiale+'"]')){$('mat').value=s.materiale;$('mat').dispatchEvent(new Event('change'))}
