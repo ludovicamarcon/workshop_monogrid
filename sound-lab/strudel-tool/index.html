@@ -697,7 +697,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   const group=new THREE.Group();group.add(meshBack);group.add(mesh);scene.add(group);
 
   // griglia 10x10 statica (solo pavimento): non ruota con la sfera, resta ferma e da' profondita
-  const GN=26,GY=-1.9,gpos=[],gbold=[];   // pavimento esteso: le linee sfumano allontanandosi dalla sfera
+  const GN=26,GY=-1.7,gpos=[],gbold=[];   // pavimento esteso: le linee sfumano allontanandosi dalla sfera
   const seg=(a,b,bold)=>{gpos.push(...a,...b);gbold.push(bold,bold)};
   for(let i=0;i<=GN;i++){
     const u=-GN/2+i;
@@ -714,12 +714,12 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   gridMesh.renderOrder=-1;scene.add(gridMesh);
   // ombra morbida sotto la sfera (nera, sfumata ai bordi): scurisce le linee che ci passano sotto
   const shc=document.createElement('canvas');shc.width=shc.height=128;const sx=shc.getContext('2d');
-  const sgr=sx.createRadialGradient(64,64,0,64,64,64);sgr.addColorStop(0,'rgba(0,0,0,.9)');sgr.addColorStop(.45,'rgba(0,0,0,.5)');sgr.addColorStop(1,'rgba(0,0,0,0)');sx.fillStyle=sgr;sx.fillRect(0,0,128,128);
+  const sgr=sx.createRadialGradient(64,64,0,64,64,64);[[0,1],[.25,.92],[.5,.6],[.75,.22],[.9,.05],[1,0]].forEach(([o,a])=>sgr.addColorStop(o,'rgba(0,0,0,'+a+')'));   // ombra piu scura, bordo che svanisce pianosx.fillStyle=sgr;sx.fillRect(0,0,128,128);
   const shadow=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shc),transparent:true,depthWrite:false}));
   shadow.rotation.x=-Math.PI/2;shadow.position.y=GY+.01;shadow.renderOrder=1;scene.add(shadow);
   // alone di luce morbido sul pavimento (solo nel fondo scuro): senza, un'ombra nera su nero non si vedrebbe
   const pc=document.createElement('canvas');pc.width=pc.height=128;const px=pc.getContext('2d');
-  const pg=px.createRadialGradient(64,64,0,64,64,64);pg.addColorStop(0,'rgba(255,255,255,.2)');pg.addColorStop(.6,'rgba(255,255,255,.06)');pg.addColorStop(1,'rgba(255,255,255,0)');px.fillStyle=pg;px.fillRect(0,0,128,128);
+  const pg=px.createRadialGradient(64,64,0,64,64,64);[[0,.11],[.35,.09],[.6,.045],[.82,.012],[1,0]].forEach(([o,a])=>pg.addColorStop(o,'rgba(255,255,255,'+a+')'));px.fillStyle=pg;px.fillRect(0,0,128,128);
   const pool=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(pc),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
   pool.rotation.x=-Math.PI/2;pool.position.y=GY+.005;pool.renderOrder=0;scene.add(pool);
   // capelli: la sfera viene ridisegnata 30 volte, ogni volta un po' piu in fuori. Ogni strato mostra solo i fili
@@ -847,8 +847,8 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
     }
     pos.needsUpdate=true;geo.computeVertexNormals();
     camera.position.z+=(baseZ/zoomV-camera.position.z)*Math.min(1,dt*10);
-    camera.position.y=camera.position.z*.2;camera.lookAt(0,-.15,0);   // punto di vista fisso, leggermente dall'alto: si vede il pavimento
-    pool.visible=!light;pool.scale.setScalar(5.2*rBase);shadow.scale.setScalar(3.6*rBase*(.9+.2*amt));   // l'ombra segue la dimensione della sfera
+    camera.position.y=camera.position.z*.3;camera.lookAt(0,-.5,0);   // punto di vista fisso, leggermente dall'alto: si vede il pavimento
+    pool.visible=!light;pool.scale.setScalar(6.4*rBase);shadow.scale.setScalar(4.2*rBase*(.9+.2*amt));   // l'ombra segue la dimensione della sfera
     gu.uCol.value.setScalar(light?0:1);gu.uA.value=light?.4:.5;
     group.rotation.y=spin+yaw;group.rotation.x=.25+pitch;
 
