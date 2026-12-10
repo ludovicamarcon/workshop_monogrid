@@ -61,6 +61,9 @@ select{font:inherit;color:var(--tx);background:#1f2230;border:1px solid var(--li
 /* sfera */
 .stage{position:relative;height:440px;touch-action:pan-y;border-radius:10px;overflow:hidden;cursor:grab}
 .stage:active{cursor:grabbing}
+.savebar{grid-area:save;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:6px}
+.savebar .big{min-width:180px}
+#saved{font-size:12px;color:var(--mut)}
 .matbar{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px}
 .matbar h2{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--mut);margin:0;font-weight:600}
 .stage canvas{display:block;width:100%;height:100%}
@@ -96,7 +99,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
   .stage{flex:1;height:auto;min-height:0}
   .zones{top:8px;bottom:auto;font-size:10px}
   .panel.ctrl{grid-area:ctrl;display:grid;gap:4px 14px;grid-template-columns:auto 1fr;
-    grid-template-areas:"kn beat" "opts opts"}
+    grid-template-areas:"kn beat" "opts opts" "save save"}
   .ctrl .sect{display:none}
   #knobs{grid-area:kn;grid-template-columns:repeat(4,76px);gap:6px}
   .beat{grid-area:beat;align-self:center}
@@ -105,7 +108,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
   .grid{grid-template-columns:44px 1fr;gap:4px 8px}.st{min-height:0;aspect-ratio:auto;height:26px}
   .row{margin-top:6px}.small{padding:5px 12px;min-height:30px}.chip{padding:4px 12px;min-height:30px}
   .opt{flex-direction:row;align-items:center;gap:8px}
-  .fixbar{bottom:auto;top:calc(max(10px,env(safe-area-inset-top)) + 112px);right:max(14px,env(safe-area-inset-right))}
+  .fixbar{bottom:auto;top:calc(max(10px,env(safe-area-inset-top)) + 196px);right:max(14px,env(safe-area-inset-right))}
   #fullBtn{display:none}
 }
 @media (orientation:landscape) and (min-width:601px) and (max-width:1400px) and (pointer:coarse), (orientation:landscape) and (min-width:601px) and (max-width:1100px){
@@ -113,7 +116,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
     grid-template-areas:"head bar" "tracks ctrl" "stage ctrl"}
   .tracks{grid-template-columns:1fr 1fr}
   .panel.bar{justify-self:end;margin-right:150px}
-  .panel.ctrl{grid-template-columns:1fr;grid-template-areas:"kn" "beat" "opts";align-content:start;gap:10px;overflow:auto}
+  .panel.ctrl{grid-template-columns:1fr;grid-template-areas:"kn" "beat" "opts" "save";align-content:start;gap:10px;overflow:auto}
   #knobs{grid-template-columns:repeat(4,1fr)}
   .opt{flex-direction:column;align-items:flex-start}
   .fixbar{top:auto;bottom:max(14px,env(safe-area-inset-bottom));right:auto;left:max(14px,env(safe-area-inset-left))}
@@ -167,7 +170,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
   <div class="matbar"><h2>Materiale</h2>
     <select id="mat" aria-label="Materiale">
       <option value="legno">Legno</option><option value="metallo">Metallo</option>
-      <option value="plexiglass">Plexiglass</option><option value="pla">PLA</option>
+      <option value="vetro">Vetro</option><option value="pla">PLA</option>
     </select></div>
 </div>
 
@@ -186,6 +189,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
     <div class="opt"><h2>Strati</h2><div class="chips" id="layers"></div></div>
     <div class="opt"><h2>Visualizzatore</h2><div class="chips" id="vizs"></div></div>
   </div>
+  <div class="savebar"><button class="big" id="confirm">CONFERMA</button><span id="saved"></span></div>
 </div>
 
 <script>
@@ -486,7 +490,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   const key=new THREE.DirectionalLight(0xffffff,1);key.position.set(3,4,5);scene.add(key);
   const rim=new THREE.PointLight(0xffffff,.8,30);rim.position.set(-4,-2,3);scene.add(rim);
 
-  // ambiente per i riflessi (metallo, plexiglass): cielo chiaro, orizzonte, pavimento scuro e "softbox"
+  // ambiente per i riflessi (metallo, vetro): cielo chiaro, orizzonte, pavimento scuro e "softbox"
   function makeEnv(){
     const faces=[];
     for(let i=0;i<6;i++){
@@ -547,8 +551,8 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   meshBack.visible=false;meshBack.renderOrder=0;mesh.renderOrder=1;
   const group=new THREE.Group();group.add(meshBack);group.add(mesh);scene.add(group);
   function setMat(k){
-    mesh.material=k==='plexiglass'?M.plexiF:M[k];
-    meshBack.visible=k==='plexiglass';
+    mesh.material=k==='vetro'?M.plexiF:M[k];
+    meshBack.visible=k==='vetro';
   }
   $('mat').onchange=e=>setMat(e.target.value);setMat('legno');
 
@@ -624,6 +628,27 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
 })();
 
 buildTracks();buildLayers();buildViz();KN.forEach(makeKnob);select(0);requestAnimationFrame(frame);
+
+// ---------- CONFERMA: salva le impostazioni di questa sfera ----------
+const SAVE_KEY='soundlab.sfera';
+function stato(){return {traccia:TR[cur].name,bpm:st[cur].bpm,tonalita:st[cur].trans,filtro:glob.filt,volume:glob.vol,
+  beat:st[cur].d,strati:{...layers},visualizzatore:VZ[vz],materiale:$('mat').value,salvato:new Date().toISOString()}}
+$('confirm').onclick=()=>{
+  const s=stato();
+  try{localStorage.setItem(SAVE_KEY,JSON.stringify(s))}catch(e){$('saved').textContent='Non riesco a salvare in questo browser.';return}
+  $('saved').textContent='✓ Sfera salvata: '+s.traccia+' · '+s.bpm+' BPM · '+s.tonalita+' st · filtro '+s.filtro+'% · volume '+s.volume+'% · '+$('mat').selectedOptions[0].textContent;
+};
+(function ripristina(){
+  let s;try{s=JSON.parse(localStorage.getItem(SAVE_KEY))}catch(e){}
+  if(!s)return;
+  const i=TR.findIndex(T=>T.name===s.traccia);if(i<0)return;
+  st[i].bpm=s.bpm;st[i].trans=s.tonalita;st[i].d=s.beat;
+  glob.filt=s.filtro;glob.vol=s.volume;Object.assign(layers,s.strati);
+  const v=VZ.indexOf(s.visualizzatore);if(v>=0)vz=v;
+  if($('mat').querySelector('option[value="'+s.materiale+'"]')){$('mat').value=s.materiale;$('mat').dispatchEvent(new Event('change'))}
+  select(i);buildLayers();buildViz();
+  $('saved').textContent='Ultima sfera salvata ripristinata.';
+})();
 </script>
 </body>
 </html>
