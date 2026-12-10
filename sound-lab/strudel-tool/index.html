@@ -170,8 +170,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
   <div class="matbar"><h2>Materiale</h2>
     <select id="mat" aria-label="Materiale">
       <option value="acciaio">Acciaio spazzolato</option><option value="corteccia">Corteccia di pioppo</option>
-      <option value="erba">Terreno e erba</option>
-      <option value="zincato">Acciaio zincato</option><option value="cemento">Cemento</option>
+      <option value="cemento">Cemento</option>
     </select></div>
 </div>
 
@@ -539,8 +538,6 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   const M={
     acciaio: pbr('acciaio',{rep:[3,2],ns:1,env:1.3,ao:true,metal:1,metalMap:true}),
     corteccia: pbr('corteccia',{rep:[2,1],ns:1.3,env:1.2,ao:true}),
-    erba:    pbr('erba',   {rep:[2,1],ns:1.2,env:1.2,ao:true}),
-    zincato: pbr('zincato',{rep:[2,1],ns:1,env:1.3,metal:1,metalMap:true}),
     cemento: pbr('cemento',{rep:[2,1],ns:1.2,env:1.2,ao:true})
   };
   geo.setAttribute('uv2',geo.attributes.uv);
@@ -613,8 +610,6 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
     tint.setHSL(hue*.9,.85,.55);
     M.acciaio.color.setRGB(1,1,1).lerp(tint,.1);M.acciaio.roughness=1.1-.6*filtV;
     M.corteccia.color.setRGB(1,1,1).lerp(tint,.1);M.corteccia.roughness=1.1-.3*filtV;
-    M.erba.color.setRGB(1,1,1).lerp(tint,.1);M.erba.roughness=1.1-.3*filtV;
-    M.zincato.color.setRGB(1,1,1).lerp(tint,.1);M.zincato.roughness=1.1-.6*filtV;
     M.cemento.color.setRGB(1,1,1).lerp(tint,.1);M.cemento.roughness=1.1-.25*filtV;
     key.intensity=.45+vol*1.1;rim.intensity=.2+vol*1.1;
     renderer.render(scene,camera);
