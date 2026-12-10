@@ -169,9 +169,8 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
   </div>
   <div class="matbar"><h2>Materiale</h2>
     <select id="mat" aria-label="Materiale">
-      <option value="schiuma">Schiuma acustica</option><option value="roccia">Roccia</option>
-      <option value="telo">Telo termico</option><option value="acciaio">Acciaio spazzolato</option>
-      <option value="pelle">Pelle</option><option value="sabbia">Sabbia fangosa</option>
+      <option value="acciaio">Acciaio spazzolato</option><option value="corteccia">Corteccia di pioppo</option>
+      <option value="erba">Terreno e erba</option>
     </select></div>
 </div>
 
@@ -537,20 +536,17 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
     return new THREE.MeshStandardMaterial(p);
   }
   const M={
-    schiuma: pbr('schiuma',{rep:[2,1],ns:1.2,env:2.6,ao:true}),
-    roccia:  pbr('roccia', {rep:[3,2],ns:1.4,env:1.4,ao:true}),
-    telo:    pbr('telo',   {rep:[2,1],ns:1,env:1.6,ao:true,metal:1,metalMap:true}),
     acciaio: pbr('acciaio',{rep:[3,2],ns:1,env:1.3,ao:true,metal:1,metalMap:true}),
-    pelle:   pbr('pelle',  {rep:[4,2],ns:1.2,env:2.2}),
-    sabbia:  pbr('sabbia', {rep:[2,1],ns:1.3,env:3,ao:true})
+    corteccia: pbr('corteccia',{rep:[2,1],ns:1.3,env:1.2,ao:true}),
+    erba:    pbr('erba',   {rep:[2,1],ns:1.2,env:1.2,ao:true})
   };
   geo.setAttribute('uv2',geo.attributes.uv);
-  const mesh=new THREE.Mesh(geo,M.schiuma);
+  const mesh=new THREE.Mesh(geo,M.acciaio);
   const group=new THREE.Group();group.add(mesh);scene.add(group);
   function setMat(k){
     mesh.material=M[k];
   }
-  $('mat').onchange=e=>setMat(e.target.value);setMat('schiuma');
+  $('mat').onchange=e=>setMat(e.target.value);setMat('acciaio');
 
   function resize(){
     const w=stage.clientWidth,h=stage.clientHeight;
@@ -612,13 +608,9 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
 
     // materiale: Tonalità = tinta, Filtro = lucidità, Volume = luce
     tint.setHSL(hue*.9,.85,.55);
-    M.schiuma.color.setRGB(1,1,1).lerp(tint,.12);M.schiuma.roughness=1.1-.3*filtV;
-    M.roccia.color.setRGB(1,1,1).lerp(tint,.1);M.roccia.roughness=1.1-.35*filtV;
-    M.telo.color.setRGB(1,1,1).lerp(tint,.08);M.telo.roughness=1.1-.5*filtV;
     M.acciaio.color.setRGB(1,1,1).lerp(tint,.1);M.acciaio.roughness=1.1-.6*filtV;
-    M.pelle.color.setRGB(1,1,1).lerp(tint,.12);M.pelle.roughness=1.1-.45*filtV;
-    M.sabbia.color.setRGB(3.8,5,7.5);  // schiarisce e toglie l'arancio per avere una sabbia quasi bianca
-    M.sabbia.roughness=1.1-.2*filtV;
+    M.corteccia.color.setRGB(1,1,1).lerp(tint,.1);M.corteccia.roughness=1.1-.3*filtV;
+    M.erba.color.setRGB(1,1,1).lerp(tint,.1);M.erba.roughness=1.1-.3*filtV;
     key.intensity=.45+vol*1.1;rim.intensity=.2+vol*1.1;
     renderer.render(scene,camera);
   }
