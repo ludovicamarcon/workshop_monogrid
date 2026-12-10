@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound Lab – 4 tracce interattive</title>
+<meta name="claude:search" content="Prototipo di sequencer musicale interattivo con quattro tracce generate nel browser (house, lo-fi, synthwave, ambient). L'utente sceglie una traccia, regola i BPM, modifica la griglia ritmica a 16 step, la tonalità, il filtro e i livelli degli strumenti. Aspetto scuro, stile drum machine.">
+<style>
+:root{--bg:#0e0f14;--card:#171923;--line:#2a2d3b;--tx:#e8eaf2;--mut:#8b90a5;--ac:#ff4d6d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;padding:20px;max-width:980px;margin-inline:auto}
+h1{font-size:20px;margin:0 0 4px}
+p.sub{color:var(--mut);margin:0 0 18px}
+.tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:18px}
+.tr{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;text-align:left;color:inherit;cursor:pointer;font:inherit}
+.tr b{display:block;font-size:18px;color:var(--c)}
+.tr span{color:var(--mut);font-size:13px}
+.tr.on{border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset,0 0 24px -8px var(--c)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.row{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
+.ctl{flex:1 1 220px}
+.ctl label{display:flex;justify-content:space-between;color:var(--mut);font-size:13px;margin-bottom:6px}
+.ctl label em{font-style:normal;color:var(--tx);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--ac)}
+button{font:inherit}
+.play{background:var(--ac);color:#fff;border:0;border-radius:999px;padding:12px 28px;font-weight:700;cursor:pointer;min-width:120px}
+.small{background:transparent;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+.small:hover{border-color:var(--ac)}
+.grid{display:grid;grid-template-columns:56px 1fr;gap:6px 10px;align-items:center}
+.steps{display:grid;grid-template-columns:repeat(16,1fr);gap:4px}
+.st{aspect-ratio:1;min-height:22px;border-radius:5px;border:1px solid var(--line);background:#1f2230;cursor:pointer;padding:0}
+.st:nth-child(4n+1){background:#262a3b}
+.st.on{background:var(--ac);border-color:var(--ac)}
+.st.now{outline:2px solid #fff;outline-offset:1px}
+.lbl{color:var(--mut);font-size:13px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:transparent;color:var(--mut);border-radius:999px;padding:6px 14px;cursor:pointer}
+.chip.on{background:var(--ac);border-color:var(--ac);color:#fff}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin:0 0 12px}
+</style>
+</head>
+<body>
+<h1>Sound Lab</h1>
+<p class="sub">Scegli una traccia, poi cambia BPM, ritmo e carattere. (Premi Play: il browser richiede un tocco per attivare l'audio.)</p>
+
+<div class="tracks" id="tracks"></div>
+
+<div class="panel">
+  <div class="row">
+    <button class="play" id="play">▶ Play</button>
+    <div class="ctl"><label>BPM <em id="bpmv"></em></label><input type="range" id="bpm"></div>
+    <div class="ctl"><label>Tonalità <em id="tv"></em></label><input type="range" id="trans" min="-6" max="6" step="1" value="0"></div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Beat (16 step)</h2>
+  <div class="grid" id="grid"></div>
+  <div class="row" style="margin-top:12px">
+    <button class="small" id="rand">🎲 Casuale</button>
+    <button class="small" id="reset">↺ Ripristina</button>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="row">
+    <div class="ctl"><label>Filtro (scuro ↔ brillante) <em id="fv"></em></label><input type="range" id="filt" min="0" max="100" value="100"></div>
+    <div class="ctl"><label>Volume <em id="vv"></em></label><input type="range" id="vol" min="0" max="100" value="70"></div>
+  </div>
+  <h2 style="margin-top:16px">Strati</h2>
+  <div class="chips" id="layers"></div>
+</div>
+
+<script>
+// ---------- DEFINIZIONE DELLE 4 TRACCE ----------
+// prog: 4 battute, r = semitoni dalla tonica, t = intervalli dell'accordo
+const m7=[0,3,7,10], M7=[0,4,7,11], mi=[0,3,7], ma=[0,4,7], d7=[0,4,7,10];
+const TR=[
+ {name:'Pulse',genre:'House · energica',c:'#ff4d6d',bpm:124,min:100,max:145,root:45,swing:0,
+  drums:{k:'x...x...x...x...',s:'....x.......x...',h:'..x...x...x...x.'},
+  prog:[{r:0,t:mi},{r:0,t:mi},{r:-4,t:ma},{r:-2,t:ma}],
+  bass:'.x.x..x..x.x..x.',pad:'..x....x..x.....',padLen:2,padA:.005,padV:.07,padW:'sawtooth',padCut:2200,
+  lead:'0...1...2...1.4.',leadW:'square',leadV:.06,leadOct:36,leadLen:.12,bassW:'sawtooth',send:.25},
+ {name:'Drift',genre:'Lo-fi · rilassata',c:'#ffb703',bpm:80,min:60,max:100,root:38,swing:.3,
+  drums:{k:'x......x..x.....',s:'....x.......x...',h:'x.x.x.x.x.x.x.x.'},
+  prog:[{r:0,t:m7},{r:5,t:m7},{r:-4,t:M7},{r:-5,t:d7}],
+  bass:'x.....x...x.....',pad:'x.......x.......',padLen:6,padA:.02,padV:.07,padW:'triangle',padCut:1400,
+  lead:'..4...3...5.....',leadW:'sine',leadV:.12,leadOct:36,leadLen:.35,bassW:'sine',send:.35},
+ {name:'Neon',genre:'Synthwave · notturna',c:'#b388ff',bpm:108,min:90,max:130,root:40,swing:0,
+  drums:{k:'x...x...x...x...',s:'....x.......x...',h:'x.x.x.x.x.x.x.x.'},
+  prog:[{r:0,t:mi},{r:-4,t:ma},{r:3,t:ma},{r:-2,t:ma}],
+  bass:'x.x.x.x.x.x.x.x.',pad:'x...............',padLen:16,padA:.15,padV:.06,padW:'sawtooth',padCut:1800,
+  lead:'0.1.2.4.2.1.0.1.',leadW:'sawtooth',leadV:.06,leadOct:36,leadLen:.16,bassW:'sawtooth',send:.3},
+ {name:'Glass',genre:'Ambient · sospesa',c:'#4dd0e1',bpm:72,min:50,max:100,root:36,swing:0,
+  drums:{k:'x.......x.......',s:'................',h:'..x...x...x...x.'},
+  prog:[{r:0,t:M7},{r:-3,t:m7},{r:-7,t:M7},{r:-5,t:ma}],
+  bass:'x...............',pad:'x...............',padLen:16,padA:.8,padV:.07,padW:'triangle',padCut:1600,
+  lead:'0..2..4..3..1..5',leadW:'sine',leadV:.12,leadOct:48,leadLen:.6,bassW:'sine',send:.5}
+];
+const toArr=s=>[...s].map(c=>c==='x');
+const st=TR.map(T=>({bpm:T.bpm,trans:0,d:{k:toArr(T.drums.k),s:toArr(T.drums.s),h:toArr(T.drums.h)}}));
+const layers={Batteria:true,Basso:true,Armonia:true,Melodia:true};
+let cur=0,playing=false,step=0,nextT=0,timer=null;
+
+// ---------- AUDIO ----------
+let ctx,out,filt,dly,dsend,noise;
+function init(){
+  if(ctx)return;
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  out=ctx.createGain();filt=ctx.createBiquadFilter();filt.type='lowpass';filt.Q.value=.8;
+  const comp=ctx.createDynamicsCompressor();
+  out.connect(filt);filt.connect(comp);comp.connect(ctx.destination);
+  dly=ctx.createDelay(1);const fb=ctx.createGain();fb.gain.value=.38;
+  dsend=ctx.createGain();dsend.gain.value=1;
+  dly.connect(fb);fb.connect(dly);dly.connect(out);
+  noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);
+  const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  applyMix();
+}
+const hz=m=>440*Math.pow(2,(m-69)/12);
+function applyMix(){
+  if(!ctx)return;
+  const f=+$('filt').value;
+  filt.frequency.setTargetAtTime(250*Math.pow(16000/250,f/100),ctx.currentTime,.03);
+  out.gain.setTargetAtTime(Math.pow(+$('vol').value/100,1.5),ctx.currentTime,.03);
+  dly.delayTime.setTargetAtTime(60/st[cur].bpm*.75,ctx.currentTime,.05);
+}
+function tone(type,f,t,o){
+  const a=o.a??.005,d=o.d??.2,v=o.v??.2;
+  const os=ctx.createOscillator();os.type=type;os.frequency.value=f;os.detune.value=o.det||0;
+  const g=ctx.createGain();g.gain.setValueAtTime(.0001,t);
+  g.gain.linearRampToValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0001,t+a+d);
+  let n=os;
+  if(o.cut){const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=o.cut;os.connect(lp);n=lp}
+  n.connect(g);g.connect(out);
+  if(o.send){const s=ctx.createGain();s.gain.value=o.send;g.connect(s);s.connect(dly)}
+  os.start(t);os.stop(t+a+d+.05);
+}
+function kick(t){
+  const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';
+  o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(42,t+.12);
+  g.gain.setValueAtTime(.9,t);g.gain.exponentialRampToValueAtTime(.001,t+.35);
+  o.connect(g);g.connect(out);o.start(t);o.stop(t+.4);
+}
+function nz(t,type,f,d,v){
+  const s=ctx.createBufferSource();s.buffer=noise;s.loop=true;
+  const b=ctx.createBiquadFilter();b.type=type;b.frequency.value=f;
+  const g=ctx.createGain();g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
+  s.connect(b);b.connect(g);g.connect(out);s.start(t);s.stop(t+d+.02);
+}
+const snare=t=>{nz(t,'bandpass',1800,.18,.45);tone('triangle',190,t,{d:.1,v:.25})};
+const hat=(t,sd)=>nz(t,'highpass',7500,sd?.09:.045,sd?.2:.15);
+
+function play(s,t){
+  const T=TR[cur],S=st[cur],i=s%16,bar=Math.floor(s/16)%4,ch=T.prog[bar];
+  const sd=60/S.bpm/4;
+  const tt=(i%2&&T.swing)?t+T.swing*sd:t;
+  if(layers.Batteria){
+    if(S.d.k[i])kick(tt);
+    if(S.d.s[i])snare(tt);
+    if(S.d.h[i])hat(tt,i%4===2);
+  }
+  const base=T.root+S.trans+ch.r;
+  if(layers.Basso&&T.bass[i]==='x')tone(T.bassW,hz(base),tt,{d:sd*1.6,v:.3,cut:T.bassW==='sine'?0:500});
+  if(layers.Armonia&&T.pad[i]==='x')
+    ch.t.forEach((x,k)=>tone(T.padW,hz(base+24+x),tt,{a:T.padA,d:T.padLen*sd,v:T.padV,cut:T.padCut,det:k%2?6:-6,send:T.send*.5}));
+  const L=T.lead[i];
+  if(layers.Melodia&&L!=='.'){
+    const n=+L,len=ch.t.length,note=base+(T.leadOct-T.root)+ch.t[n%len]+12*Math.floor(n/len);
+    tone(T.leadW,hz(note),tt,{d:T.leadLen,v:T.leadV,cut:T.leadW==='sine'?0:3000,send:T.send});
+  }
+}
+function sched(){
+  while(nextT<ctx.currentTime+.12){
+    play(step,nextT);
+    const i=step%16,when=(nextT-ctx.currentTime)*1000;
+    setTimeout(()=>mark(i),Math.max(0,when));
+    nextT+=60/st[cur].bpm/4;step++;
+  }
+}
+function start(){init();ctx.resume();step=0;nextT=ctx.currentTime+.08;applyMix();timer=setInterval(sched,25);playing=true;$('play').textContent='■ Stop'}
+function stop(){clearInterval(timer);playing=false;$('play').textContent='▶ Play';mark(-1)}
+
+// ---------- UI ----------
+const $=id=>document.getElementById(id);
+function mark(i){document.querySelectorAll('.st').forEach(b=>b.classList.toggle('now',+b.dataset.i===i))}
+function buildTracks(){
+  $('tracks').innerHTML='';
+  TR.forEach((T,n)=>{
+    const b=document.createElement('button');b.className='tr';b.style.setProperty('--c',T.c);
+    b.innerHTML=`<b>${T.name}</b><span>${T.genre}<br>${T.min}–${T.max} BPM</span>`;
+    b.onclick=()=>select(n);$('tracks').appendChild(b);
+  });
+}
+function buildGrid(){
+  const g=$('grid');g.innerHTML='';
+  [['k','Kick'],['s','Snare'],['h','Hi-hat']].forEach(([k,name])=>{
+    const l=document.createElement('div');l.className='lbl';l.textContent=name;g.appendChild(l);
+    const r=document.createElement('div');r.className='steps';
+    st[cur].d[k].forEach((on,i)=>{
+      const b=document.createElement('button');b.className='st'+(on?' on':'');b.dataset.i=i;
+      b.setAttribute('aria-label',`${name} step ${i+1}`);
+      b.onclick=()=>{st[cur].d[k][i]=!st[cur].d[k][i];b.classList.toggle('on')};
+      r.appendChild(b);
+    });
+    g.appendChild(r);
+  });
+}
+function buildLayers(){
+  $('layers').innerHTML='';
+  Object.keys(layers).forEach(k=>{
+    const b=document.createElement('button');b.className='chip'+(layers[k]?' on':'');b.textContent=k;
+    b.onclick=()=>{layers[k]=!layers[k];b.classList.toggle('on')};$('layers').appendChild(b);
+  });
+}
+function select(n){
+  cur=n;const T=TR[n];
+  document.documentElement.style.setProperty('--ac',T.c);
+  document.querySelectorAll('.tr').forEach((b,i)=>b.classList.toggle('on',i===n));
+  const r=$('bpm');r.min=T.min;r.max=T.max;r.value=st[n].bpm;
+  $('trans').value=st[n].trans;
+  upd();buildGrid();applyMix();
+}
+function upd(){
+  $('bpmv').textContent=st[cur].bpm;
+  const t=st[cur].trans;$('tv').textContent=(t>0?'+':'')+t+' semitoni';
+  $('fv').textContent=$('filt').value+'%';$('vv').textContent=$('vol').value+'%';
+}
+$('bpm').oninput=e=>{st[cur].bpm=+e.target.value;upd();applyMix()};
+$('trans').oninput=e=>{st[cur].trans=+e.target.value;upd()};
+$('filt').oninput=()=>{upd();applyMix()};
+$('vol').oninput=()=>{upd();applyMix()};
+$('play').onclick=()=>playing?stop():start();
+$('reset').onclick=()=>{const T=TR[cur];st[cur].d={k:toArr(T.drums.k),s:toArr(T.drums.s),h:toArr(T.drums.h)};st[cur].bpm=T.bpm;st[cur].trans=0;select(cur)};
+$('rand').onclick=()=>{const d=st[cur].d;
+  d.k=d.k.map((_,i)=>i%4===0?Math.random()<.85:Math.random()<.15);
+  d.s=d.s.map((_,i)=>i%8===4?true:Math.random()<.08);
+  d.h=d.h.map(()=>Math.random()<.55);buildGrid()};
+buildTracks();buildLayers();select(0);
+</script>
+</body>
+</html>
