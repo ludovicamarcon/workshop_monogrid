@@ -237,12 +237,25 @@ function uiClick(pitch=1,vol=.05){
   try{
     uiCtx=uiCtx||new (window.AudioContext||window.webkitAudioContext)();
     if(uiCtx.state==='suspended')uiCtx.resume();
-    const t=uiCtx.currentTime;if(t-uiLast<.018)return;uiLast=t;
-    const o=uiCtx.createOscillator(),g=uiCtx.createGain(),f=uiCtx.createBiquadFilter();
-    o.type='triangle';o.frequency.setValueAtTime(2200*pitch,t);o.frequency.exponentialRampToValueAtTime(900*pitch,t+.025);
-    f.type='highpass';f.frequency.value=500;
-    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.002);g.gain.exponentialRampToValueAtTime(.0001,t+.04);
-    o.connect(f);f.connect(g);g.connect(uiCtx.destination);o.start(t);o.stop(t+.05);
+    const c=uiCtx,t=c.currentTime;if(t-uiLast<.018)return;uiLast=t;
+    const v=1+(Math.random()-.5)*.08;pitch*=v;                 // ogni click e' leggermente diverso (variazioni)
+    // 1) scatto meccanico: rumore cortissimo, filtrato sugli acuti
+    const n=c.createBuffer(1,Math.ceil(c.sampleRate*.012),c.sampleRate),d=n.getChannelData(0);
+    for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3);
+    const ns=c.createBufferSource();ns.buffer=n;
+    const bp=c.createBiquadFilter();bp.type='bandpass';bp.frequency.value=3800*pitch;bp.Q.value=1.4;
+    const gn=c.createGain();gn.gain.setValueAtTime(vol*1.5,t);gn.gain.exponentialRampToValueAtTime(.0001,t+.012);
+    ns.connect(bp);bp.connect(gn);gn.connect(c.destination);ns.start(t);
+    // 2) corpo del tasto: un 'tok' sordo e breve
+    const o=c.createOscillator(),g=c.createGain();
+    o.type='sine';o.frequency.setValueAtTime(420*pitch,t);o.frequency.exponentialRampToValueAtTime(140*pitch,t+.035);
+    g.gain.setValueAtTime(vol*1.3,t);g.gain.exponentialRampToValueAtTime(.0001,t+.045);
+    o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+.06);
+    // 3) piccolo 'ping' tecnico in cima, tipo interfaccia di gioco
+    const o2=c.createOscillator(),g2=c.createGain();
+    o2.type='square';o2.frequency.value=2600*pitch;
+    g2.gain.setValueAtTime(vol*.18,t+.003);g2.gain.exponentialRampToValueAtTime(.0001,t+.03);
+    o2.connect(g2);g2.connect(c.destination);o2.start(t);o2.stop(t+.04);
   }catch(e){}
 }
 document.addEventListener('pointerdown',e=>{
