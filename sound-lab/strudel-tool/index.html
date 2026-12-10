@@ -170,7 +170,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
   <div class="matbar"><h2>Materiale</h2>
     <select id="mat" aria-label="Materiale">
       <option value="acciaio">Acciaio spazzolato</option><option value="corteccia">Corteccia di pioppo</option>
-      <option value="cemento">Cemento consumato</option>
+      <option value="cemento">Cemento consumato</option><option value="vetro">Vetro</option>
     </select></div>
 </div>
 
@@ -541,10 +541,19 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
     cemento: pbr('cemento',{rep:[2,1],ns:1.4,env:.6,ao:true})
   };
   geo.setAttribute('uv2',geo.attributes.uv);
-  const mesh=new THREE.Mesh(geo,M.acciaio);
-  const group=new THREE.Group();group.add(mesh);scene.add(group);
+  // vetro: due gusci trasparenti (fronte e retro) con ondulazioni e graffi generati in Blender
+  const vt=f=>{const t=L.load('textures/vetro/'+f+'.jpg');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,2);return t};
+  const vNor=vt('normal');
+  M.vetroF=new THREE.MeshStandardMaterial({color:0x000000,roughness:.05,metalness:0,normalMap:vNor,normalScale:new THREE.Vector2(1.6,1.6),
+    envMap:env,envMapIntensity:3,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});  // solo riflessi, sommati alla scena: il vetro non si 'sporca' di grigio
+  M.vetroB=new THREE.MeshStandardMaterial({color:0xdcefff,roughness:.05,metalness:0,normalMap:vNor,normalScale:new THREE.Vector2(1.6,1.6),
+    envMap:env,envMapIntensity:.8,transparent:true,opacity:.07,depthWrite:false,side:THREE.BackSide});
+  const mesh=new THREE.Mesh(geo,M.acciaio),meshBack=new THREE.Mesh(geo,M.vetroB);
+  meshBack.visible=false;meshBack.renderOrder=0;mesh.renderOrder=1;
+  const group=new THREE.Group();group.add(meshBack);group.add(mesh);scene.add(group);
   function setMat(k){
-    mesh.material=M[k];
+    mesh.material=k==='vetro'?M.vetroF:M[k];
+    meshBack.visible=k==='vetro';
   }
   $('mat').onchange=e=>setMat(e.target.value);setMat('acciaio');
 
@@ -611,6 +620,8 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
     M.acciaio.color.setRGB(1,1,1).lerp(tint,.1);M.acciaio.roughness=1.1-.6*filtV;
     M.corteccia.color.setRGB(1,1,1).lerp(tint,.1);M.corteccia.roughness=1.1-.3*filtV;
     M.cemento.color.setRGB(1,1,1).lerp(tint,.1);M.cemento.roughness=1.1-.25*filtV;
+    M.vetroF.roughness=.6-.56*filtV;   // il Filtro: vetro sabbiato (basso) -> limpido (alto)
+    M.vetroB.color.setRGB(.8,.92,1).lerp(tint,.4);M.vetroB.roughness=M.vetroF.roughness;
     key.intensity=.45+vol*1.1;rim.intensity=.2+vol*1.1;
     renderer.render(scene,camera);
   }
