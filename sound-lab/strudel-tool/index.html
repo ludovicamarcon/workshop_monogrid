@@ -486,7 +486,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));
   stage.appendChild(renderer.domElement);
   const scene=new THREE.Scene();
-  const camera=new THREE.PerspectiveCamera(42,1,.1,50);camera.position.set(0,.2,5.8);
+  const camera=new THREE.PerspectiveCamera(42,1,.1,50);camera.position.set(0,.2,7.2);
   scene.add(new THREE.AmbientLight(0xffffff,.4));
   const key=new THREE.DirectionalLight(0xffffff,1);key.position.set(3,4,5);scene.add(key);
   const rim=new THREE.PointLight(0xffffff,.8,30);rim.position.set(-4,-2,3);scene.add(rim);
@@ -554,7 +554,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   function resize(){
     const w=stage.clientWidth,h=stage.clientHeight;
     renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
-    camera.position.z=w/h<.9?5.8/Math.max(.62,w/h*1.05):5.8;
+    camera.position.z=w/h<.9?7.2/Math.max(.62,w/h*1.05):7.2;
   }
   new ResizeObserver(resize).observe(stage);resize();
 
