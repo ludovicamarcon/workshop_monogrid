@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Strudel Tool</title>
 <script src="https://unpkg.com/@strudel/web@1.2.6"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
 :root{--bg:#0e0f14;--card:#171923;--line:#2a2d3b;--tx:#e8eaf2;--mut:#8b90a5;--ac:#ff4d6d}
 *{box-sizing:border-box}
@@ -35,6 +36,12 @@ canvas#viz{width:100%;height:150px;display:block;border-radius:10px;background:#
 .vs input{writing-mode:vertical-lr;direction:rtl;height:130px;width:28px;accent-color:var(--ac);cursor:pointer;margin:0}
 .vs .name{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
 .vs .val{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.stage{position:relative;height:440px;border-radius:10px;background:radial-gradient(70% 70% at 50% 45%,#1d2030,#0b0c11);overflow:hidden;cursor:grab;touch-action:none}
+.stage:active{cursor:grabbing}
+.stage canvas{display:block;width:100%;height:100%;transition:filter .15s}
+.zones{position:absolute;left:12px;right:12px;bottom:10px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:11px;text-shadow:0 1px 3px #000;color:var(--mut);pointer-events:none}
+.zones b{color:var(--tx);font-weight:600}
+.zones i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--ac)}
 .lvl{height:6px;background:#0e0f14;border-radius:3px;margin-top:10px;overflow:hidden}
 .lvl i{display:block;height:100%;width:0;background:var(--ac)}
 #msg{color:var(--mut);font-size:13px}
@@ -47,6 +54,17 @@ canvas#viz{width:100%;height:150px;display:block;border-radius:10px;background:#
 <div class="tracks" id="tracks"></div>
 <div class="panel">
   <div class="play"><button class="big" id="play">▶ Play</button><span id="msg">Caricamento…</span></div>
+</div>
+<div class="panel">
+  <div class="stage" id="stage">
+    <div class="zones">
+      <span><i></i><b>Calotta alta</b> · Alti → spine</span>
+      <span><i></i><b>Fascia centrale</b> · Medi → onde</span>
+      <span><i></i><b>Calotta bassa</b> · Bassi → dimensione</span>
+      <span>Tono → colore · Filtro → lucidità · Beats → impulsi</span>
+      <span>Riverbero → alone · Delay → echi · BPM → velocità</span>
+    </div>
+  </div>
 </div>
 <div class="panel">
   <canvas id="viz" width="840" height="150"></canvas>
@@ -292,6 +310,116 @@ function draw(){
   lvl.style.width = Math.min(100, peak / 128 * 100) + '%';
 }
 draw();
+
+/* ---- sfera 3D: ogni zona reagisce a un parametro ---- */
+(function(){
+  const stage = $('stage');
+  if (typeof THREE === 'undefined'){ stage.insertAdjacentHTML('beforeend', '<p style="margin:auto;color:#8b90a5">Three.js non caricato (serve internet)</p>'); return; }
+  const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  stage.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(42, 1, .1, 50); camera.position.set(0, .3, 6.4);
+  scene.add(new THREE.AmbientLight(0xffffff, .45));
+  const key = new THREE.DirectionalLight(0xffffff, .9); key.position.set(3, 4, 5); scene.add(key);
+  const rim = new THREE.PointLight(0xffffff, .7, 30); rim.position.set(-4, -2, 3); scene.add(rim);
+
+  const geo = new THREE.SphereGeometry(1, 120, 80);
+  const pos = geo.attributes.position, N = pos.count;
+  const base = new Float32Array(N * 3), zy = new Float32Array(N), ang = new Float32Array(N), lat = new Float32Array(N);
+  const col = new Float32Array(N * 3);
+  const sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  for (let i = 0; i < N; i++){
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    base[i*3] = x; base[i*3+1] = y; base[i*3+2] = z;
+    zy[i] = y; ang[i] = Math.atan2(z, x); lat[i] = Math.asin(y);
+    const L = .62 + .38 * sm(-.9, .9, y);            // calotta alta più chiara, bassa più scura
+    col[i*3] = col[i*3+1] = col[i*3+2] = L;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.MeshPhongMaterial({vertexColors:true, color:0xff4d6d, shininess:40, specular:0x888888});
+  const mesh = new THREE.Mesh(geo, mat);
+  const group = new THREE.Group(); group.add(mesh); scene.add(group);
+  // echi (delay): copie a griglia, in ritardo di rotazione
+  const ghosts = [1, 2, 3].map(i => {
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({wireframe:true, transparent:true, opacity:0, depthWrite:false, color:0xff4d6d}));
+    group.add(m); return m;
+  });
+
+  function resize(){
+    const w = stage.clientWidth, h = stage.clientHeight;
+    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(stage); resize();
+
+  // trascinare per ruotare
+  let drag = null, yaw = 0, pitch = 0;
+  stage.addEventListener('pointerdown', e => { drag = {x:e.clientX, y:e.clientY, yaw, pitch}; stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointermove', e => { if (!drag) return; yaw = drag.yaw + (e.clientX - drag.x) * .01; pitch = Math.max(-1.2, Math.min(1.2, drag.pitch + (e.clientY - drag.y) * .01)); });
+  stage.addEventListener('pointerup', () => drag = null);
+
+  const lv = (o) => (o.val - o.min) / (o.max - o.min);      // 0..1
+  const au = {bass:0, mid:0, high:0};
+  let t0 = performance.now(), spin = 0, hold = 0;
+  function bands(){
+    let b = 0, m = 0, h = 0;
+    if (playing && eq){
+      const a = eq.an, sr = eq.ctx.sampleRate, n = a.frequencyBinCount, bin = hz => Math.min(n - 1, Math.round(hz / sr * 2 * n));
+      const f = new Uint8Array(n); a.getByteFrequencyData(f);
+      const avg = (h0, h1) => { let s = 0, c = 0; for (let i = bin(h0); i <= bin(h1); i++){ s += f[i]; c++; } return c ? s / c / 255 : 0; };
+      b = avg(40, 200); m = avg(400, 2500); h = avg(4000, 12000);
+    }
+    au.bass += (b - au.bass) * (b > au.bass ? .5 : .12);
+    au.mid  += (m - au.mid)  * (m > au.mid  ? .4 : .12);
+    au.high += (h - au.high) * (h > au.high ? .5 : .15);
+  }
+  function frame(now){
+    requestAnimationFrame(frame);
+    if (!params[current] || !params[current].bpm) return;      // tracce non ancora caricate
+    const dt = Math.min(.05, (now - t0) / 1000); t0 = now; const T = now / 1000;
+    bands();
+    const P = params[current];
+    const bpm = P.bpm.val, beats = P.beats.val;
+    const aBassi = lv(glob.bassi), aMedi = lv(glob.medi), aAlti = lv(glob.alti), vol = glob.volume.val / 100;
+    const filt = lv(P.filtro), hue = lv(P.tono), rev = glob.riverbero.val / 100, dly = glob.delay.val / 100;
+    const live = playing ? 1 : 0;
+
+    // forza di ogni zona: valore della manopola + energia reale della musica
+    const sizeK  = .72 + aBassi * .55 + au.bass * .22;
+    const spikeK = aAlti * (.55 + au.high * 1.1);
+    const sharp  = 2 + aAlti * 16;
+    const waveK  = aMedi * .26 * (.6 + au.mid * 2);
+    const bar = 240 / bpm, phase = ((T / bar) * beats) % 1;
+    const pulse = live * Math.exp(-phase * 5) * .09;
+    spin += dt * (.1 + live * bpm / 120 * .55);
+
+    for (let i = 0; i < N; i++){
+      const y = zy[i], th = ang[i], la = lat[i];
+      const wTop = sm(.2, .85, y), wBot = sm(.2, .85, -y), wMid = Math.exp(-(y / .38) * (y / .38));
+      let r = sizeK * (1 + wBot * aBassi * .18 + wBot * au.bass * .18) + pulse;
+      const sp = Math.pow(Math.max(0, Math.cos(th * 9 + spin * .7) * Math.cos(la * 8)), sharp);
+      r += wTop * spikeK * sp * 1.1;
+      r += wMid * waveK * Math.sin(th * 5 + la * 3 + T * (1 + bpm / 60));
+      pos.setXYZ(i, base[i*3] * r, base[i*3+1] * r, base[i*3+2] * r);
+    }
+    pos.needsUpdate = true; geo.computeVertexNormals();
+
+    group.rotation.y = spin + yaw; group.rotation.x = .25 + pitch;
+    const c = new THREE.Color().setHSL(hue * .85, .72, .28 + filt * .34);
+    mat.color.copy(c); mat.shininess = 4 + filt * 160; mat.emissive.setHSL(hue * .85, .8, .05 + vol * .12);
+    mat.specular.setScalar(.15 + filt * .7);
+    rim.color.setHSL(hue * .85 + .1, .8, .6); rim.intensity = .3 + vol * .8;
+    ghosts.forEach((g, k) => {
+      g.material.color.copy(c); g.material.opacity = dly * (.5 - k * .14);
+      g.rotation.y = -(k + 1) * .22 * (.4 + dly); g.scale.setScalar(1 + (k + 1) * .05 * dly);
+      g.visible = dly > 0;
+    });
+    // riverbero = alone
+    renderer.domElement.style.filter = rev > 0 ? `drop-shadow(0 0 ${6 + rev * 40}px hsla(${hue * 306},80%,60%,${.25 + rev * .55}))` : 'none';
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(frame);
+})();
 
 (async () => {
   try {
