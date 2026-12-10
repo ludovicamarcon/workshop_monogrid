@@ -30,6 +30,11 @@ button.big.stop{background:var(--line)}
 canvas#viz{width:100%;height:150px;display:block;border-radius:10px;background:#0e0f14}
 .sect{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin:0 0 14px}
 .knobs+.sect{margin-top:22px}
+.mixer{display:flex;gap:26px;justify-content:center;flex-wrap:wrap}
+.vs{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:64px}
+.vs input{writing-mode:vertical-lr;direction:rtl;height:130px;width:28px;accent-color:var(--ac);cursor:pointer;margin:0}
+.vs .name{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+.vs .val{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
 .lvl{height:6px;background:#0e0f14;border-radius:3px;margin-top:10px;overflow:hidden}
 .lvl i{display:block;height:100%;width:0;background:var(--ac)}
 #msg{color:var(--mut);font-size:13px}
@@ -50,9 +55,11 @@ canvas#viz{width:100%;height:150px;display:block;border-radius:10px;background:#
 <div class="panel">
   <p class="sect">Traccia</p>
   <div class="knobs" id="knobs"></div>
+  <p class="sect">Effetti</p>
+  <div class="knobs" id="knobsFx"></div>
   <p class="sect">Equalizzatore e volume</p>
-  <div class="knobs" id="knobsG"></div>
-  <p class="sub" style="margin:16px 0 0;text-align:center;font-size:12px">Trascina su e giù, usa la rotellina o le frecce. Un clic sulla manopola la riporta al valore di partenza.</p>
+  <div class="mixer" id="mixer"></div>
+  <p class="sub" style="margin:16px 0 0;text-align:center;font-size:12px">Trascina su e giù, usa la rotellina o le frecce. Un clic sulla manopola la riporta al valore di partenza (negli slider, doppio clic).</p>
 </div>
 
 <script>
@@ -74,7 +81,12 @@ const GKNOBS = [   // valori globali: valgono per tutte le tracce
   {key:'alti',   label:'Alti',   unit:' dB',step:1, min:-12, max:12, def:0},
   {key:'volume', label:'Volume', unit:' %', step:5, min:0,   max:100,def:80}
 ];
+const FKNOBS = [   // effetti: valgono per tutte le tracce, vanno nel codice Strudel
+  {key:'riverbero', label:'Riverbero', unit:' %', step:5, min:0, max:100, def:0, fx:true},
+  {key:'delay',     label:'Delay',     unit:' %', step:5, min:0, max:100, def:0, fx:true}
+];
 const glob = {};
+FKNOBS.forEach(k => glob[k.key] = {min:k.min, max:k.max, def:k.def, val:k.def});
 GKNOBS.forEach(k => glob[k.key] = {min:k.min, max:k.max, def:k.def, val:k.def});
 
 /* ---- audio: equalizzatore + analizzatore agganciati all'uscita di Strudel ---- */
@@ -105,7 +117,7 @@ const $ = id => document.getElementById(id);
 const msg = t => { $('msg').textContent = t; $('msg').className = ''; };
 const fail = t => { $('msg').textContent = t; $('msg').className = 'err'; };
 
-let current = 0, playing = false, ready = null, timer = null, busy = false;
+let current = 0, playing = false, ready = null, timer = null;
 const sources = [], params = [];   // params[i][key] = {min,max,def,val}
 
 async function loadTracks(){
@@ -126,6 +138,9 @@ function buildCode(i){
   let code = sources[i];
   for (const k of KNOBS)
     code = code.replace(new RegExp('(const\\s+' + k.key + '\\s*=\\s*)-?\\d+(?:\\.\\d+)?'), '$1' + params[i][k.key].val);
+  code = code.trimEnd();
+  if (glob.riverbero.val > 0) code += `.room(${glob.riverbero.val / 100}).roomsize(4)`;
+  if (glob.delay.val > 0) code += `.delay(${(glob.delay.val / 100 * .8).toFixed(2)}).delaytime(.25).delayfeedback(.5)`;
   return code;
 }
 
@@ -133,7 +148,7 @@ function pushToStrudel(){
   if (!playing) return;
   clearTimeout(timer);
   timer = setTimeout(async () => {
-    try { await evaluate(buildCode(current)); }
+    try { await evaluate(buildCode(current)); if (!playing) fermaTutto(); }
     catch(e){ fail('Errore: ' + e.message); }
   }, 80);
 }
@@ -150,7 +165,7 @@ function makeKnob(k, isGlobal){
       <g class="ptr"><line y1="-12" y2="-32" stroke="#e8eaf2" stroke-width="4" stroke-linecap="round"/></g>
     </svg>
     <span class="val"></span><span class="hint"></span>`;
-  $(isGlobal ? 'knobsG' : 'knobs').appendChild(el);
+  $(isGlobal ? 'knobsFx' : 'knobs').appendChild(el);
   knobEls[k.key] = el;
   const P = () => isGlobal ? glob[k.key] : params[current][k.key];
   const setVal = v => {
@@ -158,7 +173,7 @@ function makeKnob(k, isGlobal){
     v = Math.round(v / k.step) * k.step;
     v = Math.min(p.max, Math.max(p.min, v));
     if (v === p.val) return;
-    p.val = v; render(k.key); if (isGlobal) applyEq(); else pushToStrudel();
+    p.val = v; render(k.key); pushToStrudel();
   };
   const stepsRange = () => (P().max - P().min) / k.step;
 
@@ -183,15 +198,26 @@ function makeKnob(k, isGlobal){
   });
 }
 
+function makeSlider(k){
+  const d = document.createElement('div'); d.className = 'vs';
+  d.innerHTML = `<span class="val"></span><input type="range" min="${k.min}" max="${k.max}" step="${k.step}" value="${k.def}" aria-label="${k.label}"><span class="name">${k.label}</span>`;
+  $('mixer').appendChild(d);
+  const inp = d.querySelector('input'), val = d.querySelector('.val');
+  const show = () => { const v = glob[k.key].val; val.textContent = (k.unit === ' dB' && v > 0 ? '+' : '') + v + k.unit; };
+  inp.addEventListener('input', () => { glob[k.key].val = +inp.value; show(); applyEq(); });
+  inp.addEventListener('dblclick', () => { inp.value = k.def; glob[k.key].val = k.def; show(); applyEq(); });
+  show();
+}
+
 function render(key){
-  const k = KNOBS.concat(GKNOBS).find(x => x.key === key), p = glob[key] || params[current][key], el = knobEls[key];
+  const k = KNOBS.concat(FKNOBS).find(x => x.key === key), p = glob[key] || params[current][key], el = knobEls[key];
   const t = (p.val - p.min) / (p.max - p.min);
   const a0 = -135, a = a0 + t * 270;
   const pt = d => { const r = d * Math.PI / 180; return [(38 * Math.sin(r)).toFixed(2), (-38 * Math.cos(r)).toFixed(2)]; };
   const [x0,y0] = pt(a0), [x1,y1] = pt(a);
   el.querySelector('.arc').setAttribute('d', t > 0 ? `M${x0} ${y0} A38 38 0 ${a - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}` : '');
   el.querySelector('.ptr').setAttribute('transform', `rotate(${a})`);
-  el.querySelector('.val').textContent = (p.val > 0 && (key === 'tono' || k.unit === ' dB') ? '+' : '') + p.val + k.unit;
+  el.querySelector('.val').textContent = (p.val > 0 && key === 'tono' ? '+' : '') + p.val + k.unit;
   el.querySelector('.hint').textContent = p.min + ' – ' + p.max;
 }
 
@@ -204,25 +230,33 @@ function selectTrack(i){
 }
 
 /* ---- avvio ---- */
+function fermaTutto(){            // ferma il pattern e azzera subito il volume: niente code
+  const kill = () => { try { hush(); } catch(e){} if (eq) eq.vol.gain.value = 0; };
+  kill();
+  // Strudel può finire di avviarsi in ritardo: ricontrollo qualche volta
+  [250, 700, 1500].forEach(ms => setTimeout(() => { if (!playing) kill(); }, ms));
+}
 function setPlayUi(){
   $('play').textContent = playing ? '■ Stop' : '▶ Play';
   $('play').classList.toggle('stop', playing);
 }
+let gen = 0;
 $('play').onclick = async () => {
-  if (busy) return;
   try {
     if (!playing){
-      busy = true; playing = true; setPlayUi(); msg('Carico i suoni…');
+      playing = true; const my = ++gen; setPlayUi(); msg('Carico i suoni…');
       await ready;
-      await evaluate(buildCode(current));
+      if (my !== gen) return;
+      applyEq();
       if (eq && eq.ctx.state === 'suspended') await eq.ctx.resume();
-      busy = false;
-      if (!playing){ hush(); return; }     // Stop premuto mentre caricava
+      await evaluate(buildCode(current));
+      if (my !== gen || !playing){ fermaTutto(); return; }   // Stop premuto mentre caricava
+      applyEq();
       msg('In riproduzione: ' + TRACKS[current].name);
     } else {
-      playing = false; clearTimeout(timer); hush(); setPlayUi(); msg('Fermo');
+      gen++; playing = false; clearTimeout(timer); fermaTutto(); setPlayUi(); msg('Fermo');
     }
-  } catch(e){ busy = false; playing = false; setPlayUi(); fail('Errore: ' + e.message); }
+  } catch(e){ playing = false; setPlayUi(); fermaTutto(); fail('Errore: ' + e.message); }
 };
 
 /* ---- feedback live: spettro + livello ---- */
@@ -267,8 +301,8 @@ draw();
     });
     await loadTracks();
     KNOBS.forEach(k => makeKnob(k, false));
-    GKNOBS.forEach(k => makeKnob(k, true));
-    GKNOBS.forEach(k => render(k.key));
+    FKNOBS.forEach(k => { makeKnob(k, true); render(k.key); });
+    GKNOBS.forEach(makeSlider);
     selectTrack(0);
     ready = initStrudel({prebake: () => samples('github:tidalcycles/dirt-samples')});
     msg('Pronto: premi Play');
