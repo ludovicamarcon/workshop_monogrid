@@ -747,7 +747,9 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
   for(let i=1;i<=HAIR;i++)hairGroup.add(new THREE.Mesh(geo,new THREE.ShaderMaterial({uniforms:Object.assign({uLayer:{value:i/HAIR}},hu),vertexShader:hvs,fragmentShader:hfs,alphaToCoverage:true})));
   hairGroup.visible=false;
   M.peloCore=new THREE.MeshBasicMaterial({color:0x2a0f1c});
+  let rimK=1;
   function setMat(k){
+    rimK=k==='corteccia'?.45:1;rim.position.set(...(k==='corteccia'?[-3.2,-1.5,-3.6]:[-1.6,-1.2,-6]));   // corteccia: controluce piu debole e meno radente
     mesh.material=k==='vetro'?M.vetroF:k==='pelo'?M.peloCore:M[k];
     meshBack.visible=k==='vetro';hairGroup.visible=k==='pelo';
     group.scale.setScalar(k==='pelo'?.96:1);                      // i capelli allungano la sfera: la riduco per farla stare nel riquadro
@@ -856,7 +858,7 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
     M.vetroB.color.setRGB(.8,.92,1).lerp(tint,.4);M.vetroB.roughness=M.vetroF.roughness;
     hu.uKI.value=(.3+vol*.75)/.825;hu.uBI.value=(1.4+vol*3.2)/3.64;   // i capelli seguono il Volume come le altre luci
     hu.uTime.value=T;hu.uWind.value=.3+au.mid*.8+au.high*.5;hu.uCol.value.set('#ff7aa8').lerp(tint,.12);
-    key.intensity=.3+vol*.75;rim.intensity=1.4+vol*3.2;
+    key.intensity=.3+vol*.75;rim.intensity=(1.4+vol*3.2)*rimK;
     renderer.render(scene,camera);
   }
   requestAnimationFrame(frameSphere);
