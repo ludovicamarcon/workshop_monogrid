@@ -376,9 +376,34 @@ draw();
     col[i*3] = col[i*3+1] = col[i*3+2] = L;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const mat = new THREE.MeshPhongMaterial({vertexColors:true, color:0xff4d6d, shininess:40, specular:0x888888});
-  const mesh = new THREE.Mesh(geo, mat);
-  const group = new THREE.Group(); group.add(mesh); scene.add(group);
+  // pelle: rugosità fine generata da rumore 3D (nessuna giuntura sulla sfera)
+  const skin = (() => {
+    const W = 512, H = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d'), img = g.createImageData(W, H);
+    const hash = (x, y, z) => { let h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return h - Math.floor(h); };
+    const fade = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
+    const noise = (x, y, z) => {
+      const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = fade(x - xi), yf = fade(y - yi), zf = fade(z - zi);
+      let r = 0; const c = [];
+      for (let dz = 0; dz < 2; dz++) for (let dy = 0; dy < 2; dy++) c.push(mix(hash(xi, yi + dy, zi + dz), hash(xi + 1, yi + dy, zi + dz), xf));
+      return mix(mix(c[0], c[1], yf), mix(c[2], c[3], yf), zf);
+    };
+    for (let j = 0; j < H; j++){
+      const v = j / (H - 1) * Math.PI, y = Math.cos(v), rr = Math.sin(v);
+      for (let i = 0; i < W; i++){
+        const u = i / W * Math.PI * 2, x = Math.cos(u) * rr, z = Math.sin(u) * rr;
+        const n = .55 * noise(x * 14, y * 14, z * 14) + .3 * noise(x * 30, y * 30, z * 30) + .15 * noise(x * 64, y * 64, z * 64);
+        const k = (j * W + i) * 4; img.data[k] = img.data[k+1] = img.data[k+2] = Math.round(n * 255); img.data[k+3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; return t;
+  })();
+  const mk = side => new THREE.MeshPhongMaterial({vertexColors:true, color:0xff4d6d, shininess:40, specular:0x888888, side, bumpMap:skin, bumpScale:1.6, transparent:false});
+  const mat = mk(THREE.FrontSide), matBack = mk(THREE.BackSide);
+  const mesh = new THREE.Mesh(geo, mat), meshBack = new THREE.Mesh(geo, matBack);
+  meshBack.visible = false; meshBack.renderOrder = 0; mesh.renderOrder = 1;
+  const group = new THREE.Group(); group.add(meshBack); group.add(mesh); scene.add(group);
 
   function resize(){
     const w = stage.clientWidth, h = stage.clientHeight;
@@ -445,6 +470,13 @@ draw();
     const c = new THREE.Color().setHSL(hue * .9, .9, .1 + filt * .56);
     mat.color.copy(c); mat.shininess = 2 + filt * 220; mat.emissive.setHSL(hue * .9, .9, .01 + vol * .2);
     mat.specular.setScalar(.05 + filt * .95);
+    // riverbero = trasparenza: più riverbero, più l'oggetto diventa vetro (si vede anche l'interno)
+    const op = 1 - rev * .78, glass = rev > 0;
+    for (const m of [mat, matBack]){
+      if (m !== mat){ m.color.copy(mat.color); m.shininess = mat.shininess; m.emissive.copy(mat.emissive); m.specular.copy(mat.specular); }
+      m.transparent = glass; m.opacity = op; m.depthWrite = !glass;
+    }
+    meshBack.visible = glass;
     rim.color.setHSL(hue * .9 + .1, .9, .6); rim.intensity = .2 + vol * 1.1;
     // riverbero = alone
     const hc = `hsla(${Math.round(hue * 324)},90%,62%,`;
