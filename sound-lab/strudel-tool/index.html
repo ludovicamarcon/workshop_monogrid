@@ -171,6 +171,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
     <select id="mat" aria-label="Materiale">
       <option value="schiuma">Schiuma acustica</option><option value="roccia">Roccia</option>
       <option value="telo">Telo termico</option><option value="parquet">Parquet</option>
+      <option value="pelle">Pelle</option><option value="sabbia">Sabbia fangosa</option>
     </select></div>
 </div>
 
@@ -539,7 +540,9 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
     schiuma: pbr('schiuma',{rep:[2,1],ns:1.2,env:2.6,ao:true}),
     roccia:  pbr('roccia', {rep:[3,2],ns:1.4,env:1.4,ao:true}),
     telo:    pbr('telo',   {rep:[2,1],ns:1,env:1.6,ao:true,metal:1,metalMap:true}),
-    parquet: pbr('parquet',{rep:[2,1],ns:1,env:1})
+    parquet: pbr('parquet',{rep:[2,1],ns:1,env:1}),
+    pelle:   pbr('pelle',  {rep:[4,2],ns:1.2,env:2.2}),
+    sabbia:  pbr('sabbia', {rep:[2,1],ns:1.3,env:2.2,ao:true})
   };
   geo.setAttribute('uv2',geo.attributes.uv);
   const mesh=new THREE.Mesh(geo,M.schiuma);
@@ -613,6 +616,8 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
     M.roccia.color.setRGB(1,1,1).lerp(tint,.1);M.roccia.roughness=1.1-.35*filtV;
     M.telo.color.setRGB(1,1,1).lerp(tint,.08);M.telo.roughness=1.1-.5*filtV;
     M.parquet.color.setRGB(1,1,1).lerp(tint,.1);M.parquet.roughness=1.1-.35*filtV;
+    M.pelle.color.setRGB(1,1,1).lerp(tint,.12);M.pelle.roughness=1.1-.45*filtV;
+    M.sabbia.color.setRGB(1,1,1).lerp(tint,.1);M.sabbia.roughness=1.1-.2*filtV;
     key.intensity=.45+vol*1.1;rim.intensity=.2+vol*1.1;
     renderer.render(scene,camera);
   }
