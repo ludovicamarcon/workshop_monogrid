@@ -6,7 +6,10 @@
 <title>Sound Lab</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
-:root{--bg:#0a0b10;--card:#171923;--line:#2a2d3b;--tx:#e8eaf2;--mut:#8b90a5;--ac:#ff4d6d}
+:root{--bg:#0a0b10;--card:#171923;--line:#2a2d3b;--tx:#e8eaf2;--mut:#8b90a5;--ac:#ff4d6d;--glass:rgba(23,25,35,.68);--st:#1f2230;--st2:#262a3b;--fix:rgba(23,25,35,.85)}
+body.light .zones{text-shadow:0 1px 3px #fff}
+body.light button.big.stop{color:var(--tx)}
+body.light{--bg:#eceef3;--card:#ffffff;--line:#c9cdda;--tx:#1a1c25;--mut:#5d6378;--glass:rgba(255,255,255,.72);--st:#dfe2ea;--st2:#d2d6e0;--fix:rgba(255,255,255,.9)}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;max-width:900px;margin-inline:auto;
@@ -16,11 +19,11 @@ body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-
 h1{font-size:20px;margin:0 0 4px}
 p.sub{color:var(--mut);margin:0 0 16px}
 .tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:14px}
-.tr{background:rgba(23,25,35,.68);backdrop-filter:blur(6px);border:2px solid var(--line);border-radius:14px;padding:12px 14px;text-align:left;color:inherit;cursor:pointer;font:inherit;min-height:56px}
+.tr{background:var(--glass);backdrop-filter:blur(6px);border:2px solid var(--line);border-radius:14px;padding:12px 14px;text-align:left;color:inherit;cursor:pointer;font:inherit;min-height:56px}
 .tr b{display:block;font-size:18px;color:var(--c)}
 .tr span{color:var(--mut);font-size:12px}
 .tr.on{border-color:var(--c);box-shadow:0 0 0 1px var(--c) inset,0 0 24px -8px var(--c)}
-.panel{background:rgba(23,25,35,.68);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.panel{background:var(--glass);backdrop-filter:blur(6px);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
 .panel.stagep{background:none;border:0;backdrop-filter:none;padding:0}
 .play{display:flex;gap:12px;align-items:center}
 button.big{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:10px 22px;font:inherit;font-weight:700;cursor:pointer;min-height:44px;min-width:110px}
@@ -42,8 +45,8 @@ button.big.stop{background:var(--line)}
 /* griglia beat */
 .grid{display:grid;grid-template-columns:56px 1fr;gap:6px 10px;align-items:center}
 .steps{display:grid;grid-template-columns:repeat(16,1fr);gap:4px}
-.st{aspect-ratio:1;min-height:22px;border-radius:5px;border:1px solid var(--line);background:#1f2230;cursor:pointer;padding:0}
-.st:nth-child(4n+1){background:#262a3b}
+.st{aspect-ratio:1;min-height:22px;border-radius:5px;border:1px solid var(--line);background:var(--st);cursor:pointer;padding:0}
+.st:nth-child(4n+1){background:var(--st2)}
 .st.on{background:var(--ac);border-color:var(--ac)}
 .st.now{outline:2px solid #fff;outline-offset:1px}
 .lbl{color:var(--mut);font-size:13px}
@@ -56,7 +59,7 @@ button.big.stop{background:var(--line)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:transparent;color:var(--mut);border-radius:999px;padding:6px 14px;cursor:pointer;font:inherit;min-height:34px}
 .chip.on{background:var(--ac);border-color:var(--ac);color:#fff}
-select{font:inherit;color:var(--tx);background:#1f2230;border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-height:36px;cursor:pointer}
+select{font:inherit;color:var(--tx);background:var(--st);border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-height:36px;cursor:pointer}
 
 /* sfera */
 .stage{position:relative;height:440px;touch-action:pan-y;border-radius:10px;overflow:hidden;cursor:grab}
@@ -73,7 +76,7 @@ select{font:inherit;color:var(--tx);background:#1f2230;border:1px solid var(--li
 
 /* barra in basso a destra */
 .fixbar{position:fixed;right:14px;bottom:14px;z-index:5;display:flex;gap:8px}
-.fixbar .small{background:rgba(23,25,35,.85)}
+.fixbar .small{background:var(--fix)}
 body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointer-events:none}
 .tracks,.panel,.head{transition:opacity .3s}
 
@@ -188,6 +191,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
   <div class="opts">
     <div class="opt"><h2>Strati</h2><div class="chips" id="layers"></div></div>
     <div class="opt"><h2>Visualizzatore</h2><div class="chips" id="vizs"></div></div>
+    <div class="opt"><h2>Fondo</h2><div class="chips" id="bgs"></div></div>
   </div>
   <div class="savebar"><button class="big" id="confirm">CONFERMA</button><span id="saved"></span></div>
 </div>
@@ -404,7 +408,7 @@ $('rand').onclick=()=>{const d=st[cur].d;
 
 // ---------- VISUALIZER (stile Windows Media Player) ----------
 const VZ=['Barre','Onda','Bagliore','Particelle'];
-let vz=0;
+let vz=0,light=false;
 const cv=$('viz'),vc=cv.getContext('2d');
 const NB=56,peaks=new Float32Array(NB);
 const parts=Array.from({length:160},()=>({a:Math.random()*6.283,r:Math.random(),s:.2+Math.random()*.8}));
@@ -425,8 +429,9 @@ function frame(t){
     for(let i=0;i<fd.length;i++)fd[i]=fd[i]*.9;
     for(let i=0;i<td.length;i++)td[i]=128+(td[i]-128)*.9}
   vc.globalCompositeOperation='source-over';
-  vc.fillStyle='rgba(10,11,16,'+(vz===1?.22:vz===0?.3:.18)+')';vc.fillRect(0,0,w,h);
-  vc.globalCompositeOperation='lighter';
+  vc.fillStyle=(light?'rgba(236,238,243,':'rgba(10,11,16,')+(vz===1?.22:vz===0?.3:.18)+')';vc.fillRect(0,0,w,h);
+  vc.globalCompositeOperation=light?'multiply':'lighter';
+  const hi=light?'#1a1c25':'#fff';
   const ts=t/1000,b=bass();
   if(vz===0){
     const bw=w/NB;
@@ -436,11 +441,11 @@ function frame(t){
       peaks[i]=Math.max(bh,peaks[i]-h*.004);
       const g=vc.createLinearGradient(0,h,0,h-bh-1);g.addColorStop(0,col+'33');g.addColorStop(1,col);
       vc.fillStyle=g;vc.fillRect(i*bw+bw*.12,h-bh,bw*.76,bh);
-      vc.fillStyle='#fff';vc.fillRect(i*bw+bw*.12,h-peaks[i]-4*d,bw*.76,3*d);
+      vc.fillStyle=hi;vc.fillRect(i*bw+bw*.12,h-peaks[i]-4*d,bw*.76,3*d);
     }
   }else if(vz===1){
     vc.lineWidth=3*d;vc.shadowBlur=24*d;
-    [[col,0],['#ffffff',.25]].forEach(([c,off],k)=>{
+    [[col,0],[hi,.25]].forEach(([c,off],k)=>{
       vc.strokeStyle=c;vc.shadowColor=col;vc.beginPath();
       for(let i=0;i<td.length;i+=4){
         const x=i/td.length*w,y=h/2+(td[i]-128)/128*h*.35*(1-k*.4)+Math.sin(ts*2+i*.01)*6*d*(k?1:0)+off*0;
@@ -457,7 +462,7 @@ function frame(t){
     const N=120;vc.lineWidth=3*d;
     for(let i=0;i<N;i++){
       const a=i/N*6.283+ts*.25,v=fd[Math.floor(i/N*fd.length*.5)]/255,L=v*Math.min(w,h)*.3;
-      vc.strokeStyle=i%2?col:'#ffffff';vc.globalAlpha=.25+v*.75;
+      vc.strokeStyle=i%2?col:hi;vc.globalAlpha=.25+v*.75;
       vc.beginPath();vc.moveTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);vc.lineTo(cx+Math.cos(a)*(R+L),cy+Math.sin(a)*(R+L));vc.stroke();
     }
     vc.globalAlpha=1;
@@ -531,13 +536,14 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
       t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(o.rep[0],o.rep[1]);t.anisotropy=8;if(srgb)t.encoding=THREE.sRGBEncoding;return t};
     const p={map:ld('albedo',true),normalMap:ld('normal'),roughnessMap:ld('roughness'),roughness:1,metalness:o.metal||0,
       envMap:env,envMapIntensity:o.env,normalScale:new THREE.Vector2(o.ns,o.ns)};
-    if(o.ao)p.aoMap=ld('ao');
+    if(o.ao){p.aoMap=ld('ao');p.aoMapIntensity=o.aoI||1}
+    if(o.bump){p.bumpMap=ld('height');p.bumpScale=o.bump}
     if(o.metalMap)p.metalnessMap=ld('metallic');
     return new THREE.MeshStandardMaterial(p);
   }
   const M={
     acciaio: pbr('acciaio',{rep:[3,2],ns:1,env:1.3,ao:true,metal:1,metalMap:true}),
-    corteccia: pbr('corteccia',{rep:[2,1],ns:1.3,env:1.2,ao:true}),
+    corteccia: pbr('corteccia',{rep:[2,1],ns:2.6,env:.7,ao:true,aoI:1.8,bump:5}),
     cemento: pbr('cemento',{rep:[2,1],ns:1.4,env:.6,ao:true})
   };
   geo.setAttribute('uv2',geo.attributes.uv);
@@ -628,12 +634,14 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   requestAnimationFrame(frameSphere);
 })();
 
-buildTracks();buildLayers();buildViz();KN.forEach(makeKnob);select(0);requestAnimationFrame(frame);
+function setFondo(l){light=l;document.body.classList.toggle('light',l);vc.clearRect(0,0,cv.width,cv.height);
+  $('bgs').innerHTML='';[['Scuro',false],['Chiaro',true]].forEach(([n,v])=>{const b=document.createElement('button');b.className='chip'+(v===l?' on':'');b.textContent=n;b.onclick=()=>setFondo(v);$('bgs').appendChild(b)})}
+buildTracks();buildLayers();buildViz();setFondo(false);KN.forEach(makeKnob);select(0);requestAnimationFrame(frame);
 
 // ---------- CONFERMA: salva le impostazioni di questa sfera ----------
 const SAVE_KEY='soundlab.sfera';
 function stato(){return {traccia:TR[cur].name,bpm:st[cur].bpm,tonalita:st[cur].trans,filtro:glob.filt,volume:glob.vol,
-  beat:st[cur].d,strati:{...layers},visualizzatore:VZ[vz],materiale:$('mat').value,salvato:new Date().toISOString()}}
+  beat:st[cur].d,strati:{...layers},visualizzatore:VZ[vz],materiale:$('mat').value,fondo:light?'chiaro':'scuro',salvato:new Date().toISOString()}}
 $('confirm').onclick=()=>{
   const s=stato();
   try{localStorage.setItem(SAVE_KEY,JSON.stringify(s))}catch(e){$('saved').textContent='Non riesco a salvare in questo browser.';return}
@@ -647,7 +655,7 @@ $('confirm').onclick=()=>{
   glob.filt=s.filtro;glob.vol=s.volume;Object.assign(layers,s.strati);
   const v=VZ.indexOf(s.visualizzatore);if(v>=0)vz=v;
   if($('mat').querySelector('option[value="'+s.materiale+'"]')){$('mat').value=s.materiale;$('mat').dispatchEvent(new Event('change'))}
-  select(i);buildLayers();buildViz();
+  setFondo(s.fondo==='chiaro');select(i);buildLayers();buildViz();
   $('saved').textContent='Ultima sfera salvata ripristinata.';
 })();
 </script>
