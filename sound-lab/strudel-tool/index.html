@@ -173,7 +173,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
   <div class="matbar"><h2>Materiale</h2>
     <select id="mat" aria-label="Materiale">
       <option value="acciaio">Acciaio spazzolato</option><option value="corteccia">Corteccia di pioppo</option>
-      <option value="cemento">Cemento consumato</option><option value="vetro">Vetro</option>
+      <option value="cemento">Cemento consumato</option><option value="vetro">Vetro</option><option value="pelo">Capelli rosa</option>
     </select></div>
 </div>
 
@@ -557,9 +557,38 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   const mesh=new THREE.Mesh(geo,M.acciaio),meshBack=new THREE.Mesh(geo,M.vetroB);
   meshBack.visible=false;meshBack.renderOrder=0;mesh.renderOrder=1;
   const group=new THREE.Group();group.add(meshBack);group.add(mesh);scene.add(group);
+  // capelli: la sfera viene ridisegnata 30 volte, ogni volta un po' piu in fuori. Ogni strato mostra solo i fili
+  // piu lunghi di lui, quindi i capelli sembrano veri ma costano poco. Gli strati condividono la stessa forma della sfera.
+  const HAIR=30,hu={uLen:{value:.4},uDen:{value:70},uWind:{value:.4},uTime:{value:0},uCol:{value:new THREE.Color('#ff7aa8')},
+    uKey:{value:key.position.clone().normalize()},uBack:{value:rim.position.clone().normalize()}};
+  const hvs=`uniform float uLen,uWind,uTime,uLayer;varying vec2 vUv;varying vec3 vN;
+void main(){vUv=uv;float l=uLayer;vec3 n=normalize(normal);
+  vec4 w=modelMatrix*vec4(position+n*l*uLen,1.0);
+  w.y-=l*l*uLen*.3;                                          // i capelli lunghi cadono verso il basso
+  w.x+=sin(uTime*1.4+w.y*3.0+w.z*2.0)*uWind*.07*l*l;          // e ondeggiano
+  w.z+=cos(uTime*1.1+w.x*3.0)*uWind*.05*l*l;
+  vN=normalize(mat3(modelMatrix)*n);gl_Position=projectionMatrix*viewMatrix*w;}`;
+  const hfs=`uniform float uDen,uLayer;uniform vec3 uCol,uKey,uBack;varying vec2 vUv;varying vec3 vN;
+float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
+  float r=.5+.5*h1(id);
+  float d=length(f+(vec2(h1(id+7.1),h1(id+3.3))-.5)*.3)*2.0;
+  if(uLayer>r||d>(1.0-uLayer/r)*.85+.08)discard;                // il filo si assottiglia verso la punta
+  vec3 n=normalize(vN);
+  float key=max(dot(n,uKey)*.6+.4,0.0),back=max(dot(n,uBack),0.0);
+  float root=mix(.3,1.0,uLayer);                                 // radice piu scura
+  vec3 tone=uCol*(.85+.3*h1(id+1.7));
+  vec3 c=tone*(.12+key*vec3(1.0,.9,.85)*1.0+back*.5)*root;
+  c+=pow(1.0-abs(n.z),3.0)*.1*uCol*uLayer;
+  gl_FragColor=vec4(c,1.0);}`;
+  const hairGroup=new THREE.Group();group.add(hairGroup);
+  for(let i=1;i<=HAIR;i++)hairGroup.add(new THREE.Mesh(geo,new THREE.ShaderMaterial({uniforms:Object.assign({uLayer:{value:i/HAIR}},hu),vertexShader:hvs,fragmentShader:hfs})));
+  hairGroup.visible=false;
+  M.peloCore=new THREE.MeshBasicMaterial({color:0x2a0f1c});
   function setMat(k){
-    mesh.material=k==='vetro'?M.vetroF:M[k];
-    meshBack.visible=k==='vetro';
+    mesh.material=k==='vetro'?M.vetroF:k==='pelo'?M.peloCore:M[k];
+    meshBack.visible=k==='vetro';hairGroup.visible=k==='pelo';
+    group.scale.setScalar(k==='pelo'?.8:1);                      // i capelli allungano la sfera: la riduco per farla stare nel riquadro
   }
   $('mat').onchange=e=>setMat(e.target.value);setMat('acciaio');
 
@@ -614,7 +643,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
       const y=zy[i],th=ang[i],la=lat[i];
       const wBot=sm(.15,.85,-y),wMid=Math.exp(-(y/.4)*(y/.4));
       let r=rBase+amt*wBot*(hits.k*lb*.25+au.bass*.3);
-      r+=amt*spikeL*spH[i]*Math.pow(spN[i],expo);
+      r+=amt*spikeL*(hairGroup.visible?.3:1)*spH[i]*Math.pow(spN[i],expo);   // con i capelli le punte restano piccole
       r+=amt*wMid*waveK*.5*Math.sin(th*5+la*3+T*(1+bpm/60));
       pos.setXYZ(i,base[i*3]*r,base[i*3+1]*r,base[i*3+2]*r);
     }
@@ -628,6 +657,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
     M.cemento.color.setRGB(1,1,1).lerp(tint,.1);M.cemento.roughness=1.1-.25*filtV;
     M.vetroF.roughness=.6-.56*filtV;   // il Filtro: vetro sabbiato (basso) -> limpido (alto)
     M.vetroB.color.setRGB(.8,.92,1).lerp(tint,.4);M.vetroB.roughness=M.vetroF.roughness;
+    hu.uTime.value=T;hu.uWind.value=.3+au.mid*.8+au.high*.5;hu.uCol.value.set('#ff7aa8').lerp(tint,.12);
     key.intensity=.6+vol*1.3;rim.intensity=1.4+vol*3.2;
     renderer.render(scene,camera);
   }

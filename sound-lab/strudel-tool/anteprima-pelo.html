@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anteprima materiale: peli lunghi</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+:root{--bg:#0a0b10;--card:#171923;--line:#2a2d3b;--tx:#e8eaf2;--mut:#8b90a5;--ac:#ff4d6d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;height:100vh;display:flex;flex-direction:column}
+#c{flex:1;min-height:0;position:relative;touch-action:pan-y;cursor:grab}
+#c canvas{display:block;width:100%;height:100%}
+.bar{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;justify-content:center;padding:12px 16px;background:var(--card);border-top:1px solid var(--line)}
+.bar label{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+.bar input[type=range]{width:120px;accent-color:var(--ac)}
+.sw{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
+.sw.on{border-color:#fff}
+#info{position:absolute;left:12px;top:10px;color:var(--mut);font-size:12px;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="c"><div id="info">Anteprima: peli lunghi · trascina per ruotare</div></div>
+<div class="bar">
+  <label>Lunghezza <input type="range" id="len" min="10" max="60" value="38"></label>
+  <label>Densità <input type="range" id="den" min="30" max="140" value="80"></label>
+  <label>Vento <input type="range" id="wind" min="0" max="100" value="45"></label>
+  <label>Colore
+    <button class="sw" data-c="#c98a52" style="background:#c98a52"></button>
+    <button class="sw" data-c="#e9e4da" style="background:#e9e4da"></button>
+    <button class="sw" data-c="#3a3440" style="background:#3a3440"></button>
+    <button class="sw" data-c="#ff7aa8" style="background:#ff7aa8"></button>
+  </label>
+</div>
+<script>
+// Peli con la tecnica dei "gusci": la sfera viene disegnata 28 volte, ogni volta un po' piu in fuori.
+// Ogni guscio mostra solo i peli piu alti di lui: cosi i peli sembrano veri ma costano poco.
+const $=id=>document.getElementById(id), box=$('c');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));box.appendChild(renderer.domElement);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(42,1,.1,50);camera.position.set(0,.2,4.6);
+const SHELLS=28, geo=new THREE.SphereGeometry(1,72,52);
+const uni={uLen:{value:.38},uDen:{value:80},uWind:{value:.45},uTime:{value:0},uCol:{value:new THREE.Color('#c98a52')},
+  uKey:{value:new THREE.Vector3(3,3.4,4.4).normalize()},uBack:{value:new THREE.Vector3(-1.6,-1.2,-6).normalize()}};
+const vs=`
+uniform float uLen,uWind,uTime;attribute float dummy;varying vec2 vUv;varying vec3 vN;varying float vL;uniform float uLayer;
+void main(){
+  vUv=uv;float l=uLayer;
+  vec3 n=normalize(normal);
+  float sway=sin(uTime*1.3+position.y*3.0+position.x*2.0)*uWind*.045*l*l;
+  vec3 p=position+n*l*uLen+vec3(sway,-.16*l*l*uLen*2.0,sway*.6);   // i peli cadono un po' per il peso e ondeggiano
+  vN=normalize(mat3(modelMatrix)*n);vL=l;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);
+}`;
+const fs=`
+uniform float uDen,uLayer;uniform vec3 uCol,uKey,uBack;varying vec2 vUv;varying vec3 vN;varying float vL;
+float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+void main(){
+  vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
+  float r=.45+.55*h1(id);                         // altezza casuale di ogni pelo
+  float d=length(f+ (vec2(h1(id+7.1),h1(id+3.3))-.5)*.35)*2.0;   // distanza dal centro del pelo
+  float taper=1.0-uLayer/r;                       // il pelo si assottiglia verso la punta
+  if(uLayer>r || d>taper*.95+.05) discard;
+  vec3 n=normalize(vN);
+  float key=max(dot(n,uKey),0.0),back=max(dot(n,uBack),0.0)*.9;
+  float root=mix(.28,1.0,uLayer);                 // radice piu scura (ombra fra i peli)
+  vec3 tone=uCol*(.8+.4*h1(id+1.7));
+  vec3 lit=tone*(.1+key*1.05*vec3(1.0,.86,.7)+back*.6)*root;
+  lit+=pow(1.0-abs(n.z),3.0)*.12*uCol*uLayer;     // alone leggero sul bordo
+  gl_FragColor=vec4(lit,1.0);
+}`;
+const group=new THREE.Group();scene.add(group);
+const core=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0x120e0c}));core.scale.setScalar(.98);group.add(core);
+const mats=[];
+for(let i=1;i<=SHELLS;i++){
+  const m=new THREE.ShaderMaterial({uniforms:Object.assign({uLayer:{value:i/SHELLS}},uni),vertexShader:vs,fragmentShader:fs});
+  mats.push(m);const s=new THREE.Mesh(geo,m);group.add(s);
+}
+function resize(){const w=box.clientWidth,h=box.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();camera.position.z=w/h<.9?4.6/Math.max(.62,w/h*1.05):4.6}
+new ResizeObserver(resize).observe(box);resize();
+let yaw=0,pitch=0,drag=false,lx=0,ly=0,t0=performance.now();
+box.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;ly=e.clientY;box.setPointerCapture(e.pointerId)});
+box.addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-lx)*.008;pitch=Math.max(-1,Math.min(1,pitch+(e.clientY-ly)*.006));lx=e.clientX;ly=e.clientY});
+box.addEventListener('pointerup',()=>drag=false);
+$('len').oninput=e=>uni.uLen.value=e.target.value/100;
+$('den').oninput=e=>uni.uDen.value=+e.target.value;
+$('wind').oninput=e=>uni.uWind.value=e.target.value/100;
+document.querySelectorAll('.sw').forEach(b=>b.onclick=()=>{uni.uCol.value.set(b.dataset.c);document.querySelectorAll('.sw').forEach(x=>x.classList.toggle('on',x===b))});
+document.querySelector('.sw').classList.add('on');
+(function loop(t){requestAnimationFrame(loop);
+  uni.uTime.value=(t-t0)/1000;if(!drag)yaw+=.004;
+  group.rotation.y=yaw;group.rotation.x=.2+pitch;
+  renderer.render(scene,camera)})(performance.now());
+</script>
+</body>
+</html>
