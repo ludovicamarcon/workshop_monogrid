@@ -230,6 +230,25 @@ select{border-radius:3px;background:transparent;font-family:var(--mono);font-siz
 
 <script>
 const $ = id => document.getElementById(id);
+
+// ---------- suoni dell'interfaccia: un click leggero su pulsanti e manopole ----------
+let uiCtx=null,uiLast=0;
+function uiClick(pitch=1,vol=.05){
+  try{
+    uiCtx=uiCtx||new (window.AudioContext||window.webkitAudioContext)();
+    if(uiCtx.state==='suspended')uiCtx.resume();
+    const t=uiCtx.currentTime;if(t-uiLast<.018)return;uiLast=t;
+    const o=uiCtx.createOscillator(),g=uiCtx.createGain(),f=uiCtx.createBiquadFilter();
+    o.type='triangle';o.frequency.setValueAtTime(2200*pitch,t);o.frequency.exponentialRampToValueAtTime(900*pitch,t+.025);
+    f.type='highpass';f.frequency.value=500;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.002);g.gain.exponentialRampToValueAtTime(.0001,t+.04);
+    o.connect(f);f.connect(g);g.connect(uiCtx.destination);o.start(t);o.stop(t+.05);
+  }catch(e){}
+}
+document.addEventListener('pointerdown',e=>{
+  const el=e.target.closest&&e.target.closest('button,select,.tr,.chip,.st');
+  if(el)uiClick(el.classList.contains('st')?1.25:el.id==='play'||el.id==='confirm'?.8:1,el.id==='play'||el.id==='confirm'?.07:.05);
+},true);
 // ---------- DEFINIZIONE DELLE 4 TRACCE ----------
 // prog: 4 battute, r = semitoni dalla tonica, t = intervalli dell'accordo
 const m7=[0,3,7,10], M7=[0,4,7,11], mi=[0,3,7], ma=[0,4,7], d7=[0,4,7,10];
@@ -405,7 +424,7 @@ function makeKnob(k){
   $('knobs').appendChild(el);knobEls[k.key]=el;
   const setVal=v=>{
     const p=k.get();v=Math.round(v/k.step)*k.step;v=Math.min(p.max,Math.max(p.min,v));
-    if(v===p.val)return;k.set(v);renderKnob(k.key);
+    if(v===p.val)return;k.set(v);renderKnob(k.key);uiClick(.8+.8*(v-p.min)/(p.max-p.min),.035);   // tic a ogni scatto, piu acuto verso il massimo
   };
   let startY,startV,moved;
   el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);startY=e.clientY;startV=k.get().val;moved=false});
