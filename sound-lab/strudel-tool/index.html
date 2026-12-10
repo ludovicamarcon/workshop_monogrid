@@ -156,6 +156,19 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
 .zoom input:focus-visible{outline:1px dashed var(--tx);outline-offset:4px}
 .zoom span{opacity:.7}
 
+/* menu a tendina dei materiali (fatto a mano, per dare un click quando il cursore passa sulle voci) */
+#mat{display:none}
+.panel.stagep{z-index:4}   /* il menu a tendina deve stare sopra il pannello dei parametri */
+.dd{position:relative;display:inline-block}
+.dd-btn{font:inherit;font-family:var(--mono,monospace);font-size:13px;color:var(--tx);background:transparent;border:1px solid var(--tx);border-radius:3px;padding:7px 34px 7px 12px;min-height:36px;cursor:pointer;text-align:left;position:relative}
+.dd-btn::after{content:'';position:absolute;right:13px;top:50%;width:6px;height:6px;border:solid var(--tx);border-width:0 1.5px 1.5px 0;transform:translateY(-70%) rotate(45deg)}
+.dd.open .dd-btn::after{transform:translateY(-20%) rotate(225deg)}
+.dd-list{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;display:none;background:var(--bg);border:1px solid var(--tx);border-radius:3px;box-shadow:0 0 0 3px var(--bg),0 0 0 4px var(--line);padding:3px}
+.dd.open .dd-list{display:block}
+.dd-item{display:block;width:100%;text-align:left;font-family:var(--mono,monospace);font-size:13px;color:var(--mut);background:transparent;border:0;border-radius:2px;padding:8px 10px;cursor:pointer;white-space:nowrap}
+.dd-item:hover,.dd-item:focus-visible{background:var(--st2);color:var(--tx);outline:none}
+.dd-item.on{color:var(--tx);box-shadow:inset 2px 0 0 var(--tx)}
+
 /* ===== Stile incisione: solo bianco e grigi su nero, linee sottili e contorni netti (solo interfaccia) ===== */
 :root{--bg:#000!important;--card:#000;--line:rgba(255,255,255,.3);--tx:#fff;--mut:rgba(255,255,255,.55);--ac:#fff!important;
   --glass:rgba(0,0,0,.55);--st:rgba(255,255,255,.04);--st2:rgba(255,255,255,.1);--fix:rgba(0,0,0,.7);--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
@@ -693,6 +706,31 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
     group.scale.setScalar(k==='pelo'?.96:1);                      // i capelli allungano la sfera: la riduco per farla stare nel riquadro
   }
   $('mat').onchange=e=>setMat(e.target.value);setMat('acciaio');
+  // menu a tendina: passando col cursore sulle voci si sente il click
+  (function(){
+    const sel=$('mat'),dd=document.createElement('div');dd.className='dd';
+    dd.innerHTML='<button type="button" class="dd-btn" aria-haspopup="listbox" aria-expanded="false"></button><div class="dd-list" role="listbox"></div>';
+    sel.after(dd);
+    const btn=dd.querySelector('.dd-btn'),list=dd.querySelector('.dd-list');
+    [...sel.options].forEach(o=>{
+      const b=document.createElement('button');b.type='button';b.className='dd-item';b.dataset.v=o.value;b.textContent=o.textContent;b.setAttribute('role','option');
+      b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')uiClick(1.05,.04)});     // click al passaggio del cursore
+      b.onclick=()=>{sel.value=o.value;sel.dispatchEvent(new Event('change'));close()};
+      list.appendChild(b);
+    });
+    const items=[...list.children];
+    function sync(){btn.textContent=sel.selectedOptions[0].textContent;items.forEach(b=>b.classList.toggle('on',b.dataset.v===sel.value))}
+    function close(){dd.classList.remove('open');btn.setAttribute('aria-expanded','false')}
+    btn.onclick=()=>{const o=!dd.classList.contains('open');dd.classList.toggle('open',o);btn.setAttribute('aria-expanded',o)};
+    sel.addEventListener('change',sync);sync();
+    document.addEventListener('pointerdown',e=>{if(!dd.contains(e.target))close()});
+    dd.addEventListener('keydown',e=>{
+      if(e.key==='Escape'){close();btn.focus();return}
+      if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;e.preventDefault();
+      if(!dd.classList.contains('open')){dd.classList.add('open');items.find(b=>b.classList.contains('on')).focus();return}
+      const i=items.indexOf(document.activeElement),n=items[(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length];n.focus();uiClick(1.05,.04);
+    });
+  })();
 
   let baseZ=4.64,zoomV=1;
   $('zoomBox').addEventListener('pointerdown',e=>e.stopPropagation());   // muovere lo slider non deve ruotare la sfera
