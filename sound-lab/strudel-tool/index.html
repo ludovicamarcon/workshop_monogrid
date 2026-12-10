@@ -239,12 +239,27 @@ const UIV=[
   {nf:2450,nq:.95,nd:.016,b0:315,b1:102,bd:.057,pf:1550,pt:'triangle',pv:.25,pd:.04},    // B: piu morbido e rotondo
   {nf:4000,nq:1.65,nd:.009,b0:460,b1:170,bd:.037,pf:2650,pt:'triangle',pv:.12,pd:.022}   // C: piu corto, il piu chiaro
 ];
-let uiLastV=-1;
+let uiLastV=-1,tapBuf=null,tapLoading=false;
+// il suono vero (sfx/tap.mp3): 3 versioni leggermente diverse per tono, durata del filtro e volume
+const TAPV=[{r:.9,g:.13,lp:9000},{r:1,g:.12,lp:12000},{r:1.13,g:.105,lp:7000}];
+function loadTap(){
+  if(tapBuf||tapLoading||!uiCtx)return;tapLoading=true;
+  fetch('sfx/tap.mp3').then(r=>r.arrayBuffer()).then(b=>uiCtx.decodeAudioData(b)).then(d=>{tapBuf=d}).catch(()=>{tapLoading=false});
+}
 function uiClick(pitch=1,vol=.05){
   try{
     uiCtx=uiCtx||new (window.AudioContext||window.webkitAudioContext)();
     if(uiCtx.state==='suspended')uiCtx.resume();
     const c=uiCtx,t=c.currentTime;if(t-uiLast<.018)return;uiLast=t;
+    loadTap();
+    if(tapBuf){
+      let vi;do{vi=Math.floor(Math.random()*TAPV.length)}while(vi===uiLastV);uiLastV=vi;const V=TAPV[vi];
+      const src=c.createBufferSource();src.buffer=tapBuf;src.playbackRate.value=V.r*pitch*(1+(Math.random()-.5)*.03);
+      const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=V.lp;
+      const g=c.createGain();g.gain.value=V.g*Math.min(1.6,vol/.05);   // il volume relativo (Play piu forte, manopole piu piano) resta
+      src.connect(lp);lp.connect(g);g.connect(c.destination);src.start(t);src.stop(t+.35);
+      return;
+    }
     let vi;do{vi=Math.floor(Math.random()*UIV.length)}while(vi===uiLastV);uiLastV=vi;const V=UIV[vi];
     pitch*=1+(Math.random()-.5)*.06;vol*=.3;                  // ogni click ha anche una minima variazione di tono; volume piu basso
     const n=c.createBuffer(1,Math.ceil(c.sampleRate*V.nd),c.sampleRate),d=n.getChannelData(0);
