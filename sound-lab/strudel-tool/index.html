@@ -58,6 +58,48 @@ button.big{min-height:44px}
   .knobs{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
   .stage{height:min(62vw,430px)}
 }
+
+/* iPad (e finestre medie): tutto in una schermata, senza scorrimento */
+@media (min-width:601px) and (max-width:1400px) and (pointer:coarse), (min-width:601px) and (max-width:1100px){
+  html,body{height:100%}
+  body{max-width:none;height:100dvh;overflow:hidden;display:grid;gap:8px;
+    padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+    grid-template-columns:1fr auto;grid-template-rows:auto auto minmax(0,1fr) auto;
+    grid-template-areas:"head bar" "tracks tracks" "stage stage" "ctrl ctrl"}
+  .head{grid-area:head;align-self:center}.head p.sub{display:none}
+  h1{font-size:18px;margin:0}
+  .panel{margin:0;padding:10px 12px}
+  .panel.bar{grid-area:bar;padding:8px 12px}
+  .tracks{grid-area:tracks;margin:0;grid-template-columns:repeat(4,1fr);gap:8px}
+  .tr{min-height:0;padding:8px 12px}.tr b{font-size:15px}
+  .panel.stagep{grid-area:stage;display:flex;min-height:0;padding:6px}
+  .stage{flex:1;height:auto;min-height:0}
+  .zones{top:8px;bottom:auto;font-size:10px;flex-direction:row}
+  .panel.vizp{grid-area:stage;align-self:end;z-index:2;background:none;border:0;padding:0 14px 14px;pointer-events:none}
+  canvas#viz{height:64px;background:transparent;opacity:.75}
+  .lvl{display:none}
+  .panel.ctrl{grid-area:ctrl;display:grid;gap:2px 12px;grid-template-columns:4fr 1fr;
+    grid-template-areas:"s1 s2" "kn fx" "s3 s3" "mx mx"}
+  .ctrl .sect{margin:2px 0;font-size:10px}.ctrl .tip{display:none}
+  .s1{grid-area:s1}.s2{grid-area:s2}.s3{grid-area:s3}
+  #knobs{grid-area:kn;grid-template-columns:repeat(4,1fr);gap:6px}
+  #knobsFx{grid-area:fx}
+  .knob svg{width:72px;height:72px}.knob .val{font-size:17px}.knob .hint{display:none}.knob{gap:2px}
+  .mixer{grid-area:mx;gap:28px;padding:0}
+  .vs{flex-direction:row-reverse;gap:10px;min-width:0}
+  .vs input{height:82px;width:40px}.vs .val{font-size:16px}
+}
+@media (orientation:landscape) and (min-width:601px) and (max-width:1400px) and (pointer:coarse), (orientation:landscape) and (min-width:601px) and (max-width:1100px){
+  body{grid-template-columns:1.1fr 1fr;grid-template-rows:auto auto minmax(0,1fr);
+    grid-template-areas:"head bar" "tracks ctrl" "stage ctrl"}
+  .tracks{grid-template-columns:1fr 1fr}
+  .panel.bar{justify-self:end}
+  .panel.vizp{grid-area:stage}
+  .panel.ctrl{grid-template-columns:1fr;grid-template-areas:"s1" "kn" "s2" "fx" "s3" "mx";align-content:start;gap:4px;overflow:auto}
+  .knob svg{width:70px;height:70px}
+  .vs{flex-direction:column-reverse}
+  .vs input{height:90px}
+}
 /* iPhone e schermi stretti */
 @media (max-width:600px){
   body{font-size:14px;padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
@@ -81,13 +123,13 @@ button.big{min-height:44px}
 </style>
 </head>
 <body>
-<h1>Strudel Tool</h1>
-<p class="sub">Scegli una traccia, premi Play e gira le manopole: il suono cambia subito.</p>
+<div class="head"><h1>Strudel Tool</h1>
+<p class="sub">Scegli una traccia, premi Play e gira le manopole: il suono cambia subito.</p></div>
 <div class="tracks" id="tracks"></div>
 <div class="panel bar">
   <div class="play"><button class="big" id="play">▶ Play</button><span id="msg">Caricamento…</span></div>
 </div>
-<div class="panel">
+<div class="panel stagep">
   <div class="stage" id="stage">
     <div class="zones">
       <span><i></i><b>Alti</b> → spine su tutta la superficie</span>
@@ -97,16 +139,16 @@ button.big{min-height:44px}
     </div>
   </div>
 </div>
-<div class="panel">
+<div class="panel vizp">
   <canvas id="viz" width="840" height="150"></canvas>
   <div class="lvl"><i id="lvl"></i></div>
 </div>
-<div class="panel">
-  <p class="sect">Traccia</p>
+<div class="panel ctrl">
+  <p class="sect s1">Traccia</p>
   <div class="knobs" id="knobs"></div>
-  <p class="sect">Effetti</p>
+  <p class="sect s2">Effetti</p>
   <div class="knobs" id="knobsFx"></div>
-  <p class="sect">Equalizzatore e volume</p>
+  <p class="sect s3">Equalizzatore e volume</p>
   <div class="mixer" id="mixer"></div>
   <p class="sub tip" style="margin:16px 0 0;text-align:center;font-size:12px">Trascina su e giù, usa la rotellina o le frecce. Un clic sulla manopola la riporta al valore di partenza (negli slider, doppio clic).</p>
 </div>
@@ -399,11 +441,9 @@ draw();
     g.putImageData(img, 0, 0);
     const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; return t;
   })();
-  const mk = side => new THREE.MeshPhongMaterial({vertexColors:true, color:0xff4d6d, shininess:40, specular:0x888888, side, bumpMap:skin, bumpScale:1.6, transparent:false});
-  const mat = mk(THREE.FrontSide), matBack = mk(THREE.BackSide);
-  const mesh = new THREE.Mesh(geo, mat), meshBack = new THREE.Mesh(geo, matBack);
-  meshBack.visible = false; meshBack.renderOrder = 0; mesh.renderOrder = 1;
-  const group = new THREE.Group(); group.add(meshBack); group.add(mesh); scene.add(group);
+  const mat = new THREE.MeshPhongMaterial({vertexColors:true, color:0xff4d6d, shininess:40, specular:0x888888, bumpMap:skin, bumpScale:.28});   // pelle appena percettibile
+  const mesh = new THREE.Mesh(geo, mat);
+  const group = new THREE.Group(); group.add(mesh); scene.add(group);
 
   function resize(){
     const w = stage.clientWidth, h = stage.clientHeight;
@@ -470,13 +510,6 @@ draw();
     const c = new THREE.Color().setHSL(hue * .9, .9, .1 + filt * .56);
     mat.color.copy(c); mat.shininess = 2 + filt * 220; mat.emissive.setHSL(hue * .9, .9, .01 + vol * .2);
     mat.specular.setScalar(.05 + filt * .95);
-    // riverbero = trasparenza: più riverbero, più l'oggetto diventa vetro (si vede anche l'interno)
-    const op = 1 - rev * .78, glass = rev > 0;
-    for (const m of [mat, matBack]){
-      if (m !== mat){ m.color.copy(mat.color); m.shininess = mat.shininess; m.emissive.copy(mat.emissive); m.specular.copy(mat.specular); }
-      m.transparent = glass; m.opacity = op; m.depthWrite = !glass;
-    }
-    meshBack.visible = glass;
     rim.color.setHSL(hue * .9 + .1, .9, .6); rim.intensity = .2 + vol * 1.1;
     // riverbero = alone
     const hc = `hsla(${Math.round(hue * 324)},90%,62%,`;
