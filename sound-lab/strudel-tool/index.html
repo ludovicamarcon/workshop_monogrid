@@ -145,6 +145,17 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
   #fullBtn{display:none}
 }
 
+/* zoom: slider verticale sul bordo destro della finestra della sfera */
+.zoom{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:3;display:flex;flex-direction:column;align-items:center;gap:6px;
+  font-family:var(--mono,ui-monospace,monospace);color:var(--tx);font-size:14px;line-height:1;user-select:none;touch-action:none;cursor:default}
+.zoom input{-webkit-appearance:none;appearance:none;writing-mode:vertical-lr;direction:rtl;width:22px;height:140px;margin:0;background:transparent;cursor:pointer}
+.zoom input::-webkit-slider-runnable-track{width:1px;background:var(--tx);opacity:.7;border-radius:0}
+.zoom input::-moz-range-track{width:1px;background:var(--tx);opacity:.7}
+.zoom input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border:2px solid var(--tx);background:var(--bg);border-radius:2px;margin-left:-6px;box-shadow:0 0 0 2px var(--bg)}
+.zoom input::-moz-range-thumb{width:10px;height:10px;border:2px solid var(--tx);background:var(--bg);border-radius:2px}
+.zoom input:focus-visible{outline:1px dashed var(--tx);outline-offset:4px}
+.zoom span{opacity:.7}
+
 /* ===== Stile incisione: solo bianco e grigi su nero, linee sottili e contorni netti (solo interfaccia) ===== */
 :root{--bg:#000!important;--card:#000;--line:rgba(255,255,255,.3);--tx:#fff;--mut:rgba(255,255,255,.55);--ac:#fff!important;
   --glass:rgba(0,0,0,.55);--st:rgba(255,255,255,.04);--st2:rgba(255,255,255,.1);--fix:rgba(0,0,0,.7);--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
@@ -196,6 +207,7 @@ select{border-radius:3px;background:transparent;font-family:var(--mono);font-siz
 
 <div class="panel stagep">
   <div class="stage" id="stage">
+    <div class="zoom" id="zoomBox" title="Zoom"><span>+</span><input type="range" id="zoom" min="50" max="200" value="100" aria-label="Zoom della sfera"><span>−</span></div>
     <div class="zones">
       <span><i></i><b>Kick + Basso</b> → dimensione</span>
       <span><i></i><b>Snare + Armonia</b> → onde</span>
@@ -682,10 +694,13 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
   }
   $('mat').onchange=e=>setMat(e.target.value);setMat('acciaio');
 
+  let baseZ=4.64,zoomV=1;
+  $('zoomBox').addEventListener('pointerdown',e=>e.stopPropagation());   // muovere lo slider non deve ruotare la sfera
+  $('zoom').oninput=e=>{zoomV=e.target.value/100};$('zoom').ondblclick=e=>{e.target.value=100;zoomV=1};   // doppio clic = zoom di partenza
   function resize(){
     const w=stage.clientWidth,h=stage.clientHeight;
     renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
-    camera.position.z=w/h<.9?4.64/Math.max(.62,w/h*1.05):4.64;
+    baseZ=w/h<.9?4.64/Math.max(.62,w/h*1.05):4.64;
   }
   new ResizeObserver(resize).observe(stage);resize();
 
@@ -738,6 +753,7 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
       pos.setXYZ(i,base[i*3]*r,base[i*3+1]*r,base[i*3+2]*r);
     }
     pos.needsUpdate=true;geo.computeVertexNormals();
+    camera.position.z+=(baseZ/zoomV-camera.position.z)*Math.min(1,dt*10);
     group.rotation.y=spin+yaw;group.rotation.x=.25+pitch;
 
     // materiale: Tonalità = tinta, Filtro = lucidità, Volume = luce
