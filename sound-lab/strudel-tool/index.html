@@ -538,7 +538,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   }
   const M={
     schiuma: pbr('schiuma',{rep:[2,1],ns:1.2,env:2.6,ao:true}),
-    roccia:  pbr('roccia', {rep:[3,2],ns:1.4,env:1.4,ao:true}),
+    roccia:  pbr('roccia', {rep:[3,2],ns:1.4,env:2.4,ao:true}),
     telo:    pbr('telo',   {rep:[2,1],ns:1,env:1.6,ao:true,metal:1,metalMap:true}),
     parquet: pbr('parquet',{rep:[2,1],ns:1,env:1}),
     pelle:   pbr('pelle',  {rep:[4,2],ns:1.2,env:2.2}),
@@ -613,7 +613,8 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
     // materiale: Tonalità = tinta, Filtro = lucidità, Volume = luce
     tint.setHSL(hue*.9,.85,.55);
     M.schiuma.color.setRGB(1,1,1).lerp(tint,.12);M.schiuma.roughness=1.1-.3*filtV;
-    M.roccia.color.setRGB(1,1,1).lerp(tint,.1);M.roccia.roughness=1.1-.35*filtV;
+    M.roccia.color.setRGB(3.6,3.45,3.1);  // schiarita e scaldata: effetto travertino
+    M.roccia.roughness=1.1-.35*filtV;
     M.telo.color.setRGB(1,1,1).lerp(tint,.08);M.telo.roughness=1.1-.5*filtV;
     M.parquet.color.setRGB(1,1,1).lerp(tint,.1);M.parquet.roughness=1.1-.35*filtV;
     M.pelle.color.setRGB(1,1,1).lerp(tint,.12);M.pelle.roughness=1.1-.45*filtV;
