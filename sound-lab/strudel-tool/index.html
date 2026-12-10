@@ -170,7 +170,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
   <div class="matbar"><h2>Materiale</h2>
     <select id="mat" aria-label="Materiale">
       <option value="legno">Legno</option><option value="metallo">Metallo</option>
-      <option value="vetro">Vetro</option><option value="pla">PLA</option>
+      <option value="vetro">Vetro</option><option value="pla">PLA</option><option value="roccia">Roccia</option>
     </select></div>
 </div>
 
@@ -545,8 +545,14 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
     metallo:   new THREE.MeshStandardMaterial({color:0xcfd3da,roughness:.3,metalness:1,envMap:env,envMapIntensity:1.2}),
     plexiF:    new THREE.MeshStandardMaterial({color:0xbfe3ff,roughness:.05,metalness:0,envMap:env,envMapIntensity:1.6,transparent:true,opacity:.3,depthWrite:false}),
     plexiB:    new THREE.MeshStandardMaterial({color:0xbfe3ff,roughness:.05,metalness:0,envMap:env,envMapIntensity:1.2,transparent:true,opacity:.22,depthWrite:false,side:THREE.BackSide}),
-    pla:       new THREE.MeshStandardMaterial({color:0xff4d6d,roughness:.55,metalness:0})
+    pla:       new THREE.MeshStandardMaterial({color:0xff4d6d,roughness:.55,metalness:0}),
+    roccia:    (()=>{
+      const L=new THREE.TextureLoader(),ld=(f,srgb)=>{const t=L.load('textures/roccia/'+f+'.jpg');
+        t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,2);t.anisotropy=8;if(srgb)t.encoding=THREE.sRGBEncoding;return t};
+      return new THREE.MeshStandardMaterial({map:ld('albedo',true),normalMap:ld('normal'),roughnessMap:ld('roughness'),aoMap:ld('ao'),
+        roughness:1,metalness:0,envMap:env,envMapIntensity:1.4,normalScale:new THREE.Vector2(1.4,1.4)})})()
   };
+  geo.setAttribute('uv2',geo.attributes.uv);
   const mesh=new THREE.Mesh(geo,M.pla),meshBack=new THREE.Mesh(geo,M.plexiB);
   meshBack.visible=false;meshBack.renderOrder=0;mesh.renderOrder=1;
   const group=new THREE.Group();group.add(meshBack);group.add(mesh);scene.add(group);
@@ -620,6 +626,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
     M.metallo.color.setRGB(.82,.84,.87).lerp(tint,.12);M.metallo.roughness=.75-.7*filtV;
     M.plexiF.color.setRGB(.85,.93,1).lerp(tint,.55);M.plexiF.roughness=.28-.24*filtV;
     M.plexiB.color.copy(M.plexiF.color);M.plexiB.roughness=M.plexiF.roughness;
+    M.roccia.color.setRGB(1,1,1).lerp(tint,.1);M.roccia.roughness=1.1-.35*filtV;
     M.pla.color.copy(tint);M.pla.roughness=.85-.5*filtV;
     key.intensity=.45+vol*1.1;rim.intensity=.2+vol*1.1;
     renderer.render(scene,camera);
