@@ -559,7 +559,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   const group=new THREE.Group();group.add(meshBack);group.add(mesh);scene.add(group);
   // capelli: la sfera viene ridisegnata 30 volte, ogni volta un po' piu in fuori. Ogni strato mostra solo i fili
   // piu lunghi di lui, quindi i capelli sembrano veri ma costano poco. Gli strati condividono la stessa forma della sfera.
-  const HAIR=44,hu={uLen:{value:.14},uDen:{value:115},uWind:{value:.4},uTime:{value:0},uCol:{value:new THREE.Color('#ff7aa8')},
+  const HAIR=44,hu={uLen:{value:.10},uDen:{value:115},uWind:{value:.4},uTime:{value:0},uCol:{value:new THREE.Color('#ff7aa8')},
     uKey:{value:key.position.clone().normalize()},uBack:{value:rim.position.clone().normalize()}};
   const hvs=`uniform float uLen,uWind,uTime,uLayer;varying vec2 vUv;varying vec3 vN;
 void main(){vUv=uv;float l=uLayer;vec3 n=normalize(normal);
