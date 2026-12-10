@@ -246,7 +246,7 @@ function uiClick(pitch=1,vol=.05){
     if(uiCtx.state==='suspended')uiCtx.resume();
     const c=uiCtx,t=c.currentTime;if(t-uiLast<.018)return;uiLast=t;
     let vi;do{vi=Math.floor(Math.random()*UIV.length)}while(vi===uiLastV);uiLastV=vi;const V=UIV[vi];
-    pitch*=1+(Math.random()-.5)*.06;vol*=.72;                  // ogni click ha anche una minima variazione di tono; volume piu basso
+    pitch*=1+(Math.random()-.5)*.06;vol*=.3;                  // ogni click ha anche una minima variazione di tono; volume piu basso
     const n=c.createBuffer(1,Math.ceil(c.sampleRate*V.nd),c.sampleRate),d=n.getChannelData(0);
     for(let k=0;k<d.length;k++)d[k]=(Math.random()*2-1)*Math.pow(1-k/d.length,3);
     const ns=c.createBufferSource();ns.buffer=n;
