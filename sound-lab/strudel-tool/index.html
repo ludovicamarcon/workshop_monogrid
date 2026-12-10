@@ -27,6 +27,11 @@ p.sub{color:var(--mut);margin:0 0 18px}
 .play{display:flex;gap:10px;align-items:center}
 button.big{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:10px 22px;font:inherit;font-weight:600;cursor:pointer}
 button.big.stop{background:var(--line)}
+canvas#viz{width:100%;height:150px;display:block;border-radius:10px;background:#0e0f14}
+.sect{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin:0 0 14px}
+.knobs+.sect{margin-top:22px}
+.lvl{height:6px;background:#0e0f14;border-radius:3px;margin-top:10px;overflow:hidden}
+.lvl i{display:block;height:100%;width:0;background:var(--ac)}
 #msg{color:var(--mut);font-size:13px}
 .err{color:#ff8a8a!important}
 </style>
@@ -39,7 +44,14 @@ button.big.stop{background:var(--line)}
   <div class="play"><button class="big" id="play">▶ Play</button><span id="msg">Caricamento…</span></div>
 </div>
 <div class="panel">
+  <canvas id="viz" width="840" height="150"></canvas>
+  <div class="lvl"><i id="lvl"></i></div>
+</div>
+<div class="panel">
+  <p class="sect">Traccia</p>
   <div class="knobs" id="knobs"></div>
+  <p class="sect">Equalizzatore e volume</p>
+  <div class="knobs" id="knobsG"></div>
   <p class="sub" style="margin:16px 0 0;text-align:center;font-size:12px">Trascina su e giù, usa la rotellina o le frecce. Un clic sulla manopola la riporta al valore di partenza.</p>
 </div>
 
@@ -56,11 +68,44 @@ const KNOBS = [
   {key:'tono',   label:'Tono',   unit:' st',step:1},
   {key:'filtro', label:'Filtro', unit:' Hz',step:100}
 ];
+const GKNOBS = [   // valori globali: valgono per tutte le tracce
+  {key:'bassi',  label:'Bassi',  unit:' dB',step:1, min:-12, max:12, def:0},
+  {key:'medi',   label:'Medi',   unit:' dB',step:1, min:-12, max:12, def:0},
+  {key:'alti',   label:'Alti',   unit:' dB',step:1, min:-12, max:12, def:0},
+  {key:'volume', label:'Volume', unit:' %', step:5, min:0,   max:100,def:80}
+];
+const glob = {};
+GKNOBS.forEach(k => glob[k.key] = {min:k.min, max:k.max, def:k.def, val:k.def});
+
+/* ---- audio: equalizzatore + analizzatore agganciati all'uscita di Strudel ---- */
+let eq = null;
+const origConnect = AudioNode.prototype.connect;
+function buildEq(ctx){
+  const mk = (type, f, q) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; if (q) n.Q.value = q; return n; };
+  const low = mk('lowshelf', 200), mid = mk('peaking', 1000, .8), high = mk('highshelf', 4000);
+  const vol = ctx.createGain(), an = ctx.createAnalyser();
+  an.fftSize = 2048; an.smoothingTimeConstant = .8;
+  origConnect.call(low, mid); origConnect.call(mid, high); origConnect.call(high, vol);
+  origConnect.call(vol, an); origConnect.call(vol, ctx.destination);
+  eq = {input: low, low, mid, high, vol, an, ctx};
+  applyEq();
+  return eq;
+}
+function applyEq(){
+  if (!eq) return;
+  eq.low.gain.value = glob.bassi.val; eq.mid.gain.value = glob.medi.val;
+  eq.high.gain.value = glob.alti.val; eq.vol.gain.value = glob.volume.val / 100;
+}
+AudioNode.prototype.connect = function(dest, ...a){
+  if (typeof AudioDestinationNode !== 'undefined' && dest instanceof AudioDestinationNode && this !== (eq && eq.vol))
+    return origConnect.call(this, (eq || buildEq(dest.context)).input, ...a);
+  return origConnect.call(this, dest, ...a);
+};
 const $ = id => document.getElementById(id);
 const msg = t => { $('msg').textContent = t; $('msg').className = ''; };
 const fail = t => { $('msg').textContent = t; $('msg').className = 'err'; };
 
-let current = 0, playing = false, ready = null, timer = null;
+let current = 0, playing = false, ready = null, timer = null, busy = false;
 const sources = [], params = [];   // params[i][key] = {min,max,def,val}
 
 async function loadTracks(){
@@ -95,7 +140,7 @@ function pushToStrudel(){
 
 /* ---- manopole ---- */
 const knobEls = {};
-function makeKnob(k){
+function makeKnob(k, isGlobal){
   const el = document.createElement('div');
   el.className = 'knob'; el.tabIndex = 0;
   el.innerHTML = `<span class="name">${k.label}</span>
@@ -105,16 +150,15 @@ function makeKnob(k){
       <g class="ptr"><line y1="-12" y2="-32" stroke="#e8eaf2" stroke-width="4" stroke-linecap="round"/></g>
     </svg>
     <span class="val"></span><span class="hint"></span>`;
-  $('knobs').appendChild(el);
+  $(isGlobal ? 'knobsG' : 'knobs').appendChild(el);
   knobEls[k.key] = el;
-
-  const P = () => params[current][k.key];
+  const P = () => isGlobal ? glob[k.key] : params[current][k.key];
   const setVal = v => {
     const p = P();
     v = Math.round(v / k.step) * k.step;
     v = Math.min(p.max, Math.max(p.min, v));
     if (v === p.val) return;
-    p.val = v; render(k.key); pushToStrudel();
+    p.val = v; render(k.key); if (isGlobal) applyEq(); else pushToStrudel();
   };
   const stepsRange = () => (P().max - P().min) / k.step;
 
@@ -140,14 +184,14 @@ function makeKnob(k){
 }
 
 function render(key){
-  const k = KNOBS.find(x => x.key === key), p = params[current][key], el = knobEls[key];
+  const k = KNOBS.concat(GKNOBS).find(x => x.key === key), p = glob[key] || params[current][key], el = knobEls[key];
   const t = (p.val - p.min) / (p.max - p.min);
   const a0 = -135, a = a0 + t * 270;
   const pt = d => { const r = d * Math.PI / 180; return [(38 * Math.sin(r)).toFixed(2), (-38 * Math.cos(r)).toFixed(2)]; };
   const [x0,y0] = pt(a0), [x1,y1] = pt(a);
   el.querySelector('.arc').setAttribute('d', t > 0 ? `M${x0} ${y0} A38 38 0 ${a - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}` : '');
   el.querySelector('.ptr').setAttribute('transform', `rotate(${a})`);
-  el.querySelector('.val').textContent = (p.val > 0 && key === 'tono' ? '+' : '') + p.val + k.unit;
+  el.querySelector('.val').textContent = (p.val > 0 && (key === 'tono' || k.unit === ' dB') ? '+' : '') + p.val + k.unit;
   el.querySelector('.hint').textContent = p.min + ' – ' + p.max;
 }
 
@@ -156,24 +200,62 @@ function selectTrack(i){
   [...$('tracks').children].forEach((b, j) => b.classList.toggle('on', j === i));
   KNOBS.forEach(k => render(k.key));
   pushToStrudel();
+  KNOBS.forEach(k => render(k.key));
 }
 
 /* ---- avvio ---- */
+function setPlayUi(){
+  $('play').textContent = playing ? '■ Stop' : '▶ Play';
+  $('play').classList.toggle('stop', playing);
+}
 $('play').onclick = async () => {
+  if (busy) return;
   try {
     if (!playing){
+      busy = true; playing = true; setPlayUi(); msg('Carico i suoni…');
       await ready;
-      playing = true;
-      $('play').textContent = '■ Stop'; $('play').classList.add('stop');
-      msg('In riproduzione: ' + TRACKS[current].name);
       await evaluate(buildCode(current));
+      if (eq && eq.ctx.state === 'suspended') await eq.ctx.resume();
+      busy = false;
+      if (!playing){ hush(); return; }     // Stop premuto mentre caricava
+      msg('In riproduzione: ' + TRACKS[current].name);
     } else {
-      playing = false; hush();
-      $('play').textContent = '▶ Play'; $('play').classList.remove('stop');
-      msg('Fermo');
+      playing = false; clearTimeout(timer); hush(); setPlayUi(); msg('Fermo');
     }
-  } catch(e){ fail('Errore: ' + e.message); }
+  } catch(e){ busy = false; playing = false; setPlayUi(); fail('Errore: ' + e.message); }
 };
+
+/* ---- feedback live: spettro + livello ---- */
+const cv = $('viz'), g = cv.getContext('2d');
+function draw(){
+  requestAnimationFrame(draw);
+  const W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
+  const lvl = $('lvl');
+  if (!eq){ lvl.style.width = '0'; return; }
+  const n = eq.an.frequencyBinCount, f = new Uint8Array(n), t = new Uint8Array(eq.an.fftSize);
+  eq.an.getByteFrequencyData(f); eq.an.getByteTimeDomainData(t);
+  const sr = eq.ctx.sampleRate, fmin = 40, fmax = 12000;
+  const xOf = hz => Math.log(hz / fmin) / Math.log(fmax / fmin) * W;
+  const ac = getComputedStyle(document.documentElement).getPropertyValue('--ac').trim();
+  g.fillStyle = ac; g.globalAlpha = .85;
+  const bars = 64;
+  for (let b = 0; b < bars; b++){
+    const h0 = fmin * Math.pow(fmax / fmin, b / bars), h1 = fmin * Math.pow(fmax / fmin, (b + 1) / bars);
+    let m = 0;
+    for (let i = Math.floor(h0 / sr * 2 * n); i <= Math.ceil(h1 / sr * 2 * n) && i < n; i++) m = Math.max(m, f[i]);
+    const bh = m / 255 * H * .95;
+    g.fillRect(xOf(h0) + 1, H - bh, xOf(h1) - xOf(h0) - 2, bh);
+  }
+  g.globalAlpha = 1;
+  // linea del filtro
+  const cut = params[current].filtro.val, cx = xOf(cut);
+  g.strokeStyle = '#e8eaf2'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(cx, 0); g.lineTo(cx, H); g.stroke(); g.setLineDash([]);
+  g.fillStyle = '#e8eaf2'; g.font = '11px system-ui'; g.fillText('filtro ' + cut + ' Hz', Math.min(cx + 6, W - 90), 14);
+  // livello
+  let peak = 0; for (let i = 0; i < t.length; i++) peak = Math.max(peak, Math.abs(t[i] - 128));
+  lvl.style.width = Math.min(100, peak / 128 * 100) + '%';
+}
+draw();
 
 (async () => {
   try {
@@ -184,7 +266,9 @@ $('play').onclick = async () => {
       $('tracks').appendChild(b);
     });
     await loadTracks();
-    KNOBS.forEach(makeKnob);
+    KNOBS.forEach(k => makeKnob(k, false));
+    GKNOBS.forEach(k => makeKnob(k, true));
+    GKNOBS.forEach(k => render(k.key));
     selectTrack(0);
     ready = initStrudel({prebake: () => samples('github:tidalcycles/dirt-samples')});
     msg('Pronto: premi Play');
