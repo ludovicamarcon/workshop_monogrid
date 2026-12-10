@@ -559,7 +559,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   const group=new THREE.Group();group.add(meshBack);group.add(mesh);scene.add(group);
   // capelli: la sfera viene ridisegnata 30 volte, ogni volta un po' piu in fuori. Ogni strato mostra solo i fili
   // piu lunghi di lui, quindi i capelli sembrano veri ma costano poco. Gli strati condividono la stessa forma della sfera.
-  const HAIR=44,hu={uLen:{value:.4},uDen:{value:115},uWind:{value:.4},uTime:{value:0},uCol:{value:new THREE.Color('#ff7aa8')},
+  const HAIR=44,hu={uLen:{value:.24},uDen:{value:115},uWind:{value:.4},uTime:{value:0},uCol:{value:new THREE.Color('#ff7aa8')},
     uKey:{value:key.position.clone().normalize()},uBack:{value:rim.position.clone().normalize()}};
   const hvs=`uniform float uLen,uWind,uTime,uLayer;varying vec2 vUv;varying vec3 vN;
 void main(){vUv=uv;float l=uLayer;vec3 n=normalize(normal);
@@ -588,7 +588,7 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
   function setMat(k){
     mesh.material=k==='vetro'?M.vetroF:k==='pelo'?M.peloCore:M[k];
     meshBack.visible=k==='vetro';hairGroup.visible=k==='pelo';
-    group.scale.setScalar(k==='pelo'?.8:1);                      // i capelli allungano la sfera: la riduco per farla stare nel riquadro
+    group.scale.setScalar(k==='pelo'?.92:1);                      // i capelli allungano la sfera: la riduco per farla stare nel riquadro
   }
   $('mat').onchange=e=>setMat(e.target.value);setMat('acciaio');
 
@@ -643,7 +643,7 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
       const y=zy[i],th=ang[i],la=lat[i];
       const wBot=sm(.15,.85,-y),wMid=Math.exp(-(y/.4)*(y/.4));
       let r=rBase+amt*wBot*(hits.k*lb*.25+au.bass*.3);
-      r+=amt*spikeL*(hairGroup.visible?.3:1)*spH[i]*Math.pow(spN[i],expo);   // con i capelli le punte restano piccole
+      r+=amt*spikeL*(hairGroup.visible?.12:1)*spH[i]*Math.pow(spN[i],expo);   // con i capelli le punte restano piccole
       r+=amt*wMid*waveK*.5*Math.sin(th*5+la*3+T*(1+bpm/60));
       pos.setXYZ(i,base[i*3]*r,base[i*3+1]*r,base[i*3+2]*r);
     }
