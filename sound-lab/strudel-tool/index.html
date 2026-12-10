@@ -491,7 +491,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   stage.appendChild(renderer.domElement);
   const scene=new THREE.Scene();
   const camera=new THREE.PerspectiveCamera(42,1,.1,50);camera.position.set(0,.2,3.09);
-  scene.add(new THREE.AmbientLight(0xffffff,.22));
+  scene.add(new THREE.AmbientLight(0xffffff,.05));
   const key=new THREE.SpotLight(0xffd2a0,1,0,1.05,1);key.position.set(3,3.4,4.4);scene.add(key);scene.add(key.target);   // luce frontale, in alto a destra: cono ampio e sfumato = luce diffusa
   const rim=new THREE.PointLight(0xffffff,1);rim.position.set(-1.6,-1.2,-6);scene.add(rim);    // luce da dietro, in basso
 
@@ -543,8 +543,8 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   }
   const M={
     acciaio: pbr('acciaio',{rep:[3,2],ns:1,env:1.3,ao:true,metal:1,metalMap:true}),
-    corteccia: pbr('corteccia',{rep:[2,1],ns:2.6,env:.7,ao:true,aoI:1.8,bump:5}),
-    cemento: pbr('cemento',{rep:[2,1],ns:2,env:.55,ao:true,aoI:1.4,bump:2})
+    corteccia: pbr('corteccia',{rep:[2,1],ns:2.6,env:.4,ao:true,aoI:1.8,bump:5}),
+    cemento: pbr('cemento',{rep:[2,1],ns:2,env:.3,ao:true,aoI:1.4,bump:2})
   };
   geo.setAttribute('uv2',geo.attributes.uv);
   // vetro: due gusci trasparenti (fronte e retro) con ondulazioni e graffi generati in Blender
@@ -624,7 +624,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
     // materiale: Tonalità = tinta, Filtro = lucidità, Volume = luce
     tint.setHSL(hue*.9,.85,.55);
     M.acciaio.color.setRGB(1,1,1).lerp(tint,.1);M.acciaio.roughness=1.1-.6*filtV;
-    M.corteccia.color.setRGB(1,1,1).lerp(tint,.1);M.corteccia.roughness=1.1-.3*filtV;
+    M.corteccia.color.setRGB(1,1,1).lerp(tint,.1);M.corteccia.roughness=2-.5*filtV;
     M.cemento.color.setRGB(1,1,1).lerp(tint,.1);M.cemento.roughness=1.1-.25*filtV;
     M.vetroF.roughness=.6-.56*filtV;   // il Filtro: vetro sabbiato (basso) -> limpido (alto)
     M.vetroB.color.setRGB(.8,.92,1).lerp(tint,.4);M.vetroB.roughness=M.vetroF.roughness;
