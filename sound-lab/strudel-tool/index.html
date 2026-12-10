@@ -2,14 +2,16 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Strudel Tool</title>
 <script src="https://unpkg.com/@strudel/web@1.2.6"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <style>
 :root{--bg:#0e0f14;--card:#171923;--line:#2a2d3b;--tx:#e8eaf2;--mut:#8b90a5;--ac:#ff4d6d}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;padding:20px;max-width:900px;margin-inline:auto}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;max-width:900px;margin-inline:auto;
+  padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
 h1{font-size:20px;margin:0 0 4px}
 p.sub{color:var(--mut);margin:0 0 18px}
 .tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:18px}
@@ -19,7 +21,9 @@ p.sub{color:var(--mut);margin:0 0 18px}
 .tr.on{border-color:var(--ac);box-shadow:0 0 24px -8px var(--ac)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:14px}
 .knobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:20px;justify-items:center}
-.knob{display:flex;flex-direction:column;align-items:center;gap:6px;user-select:none;touch-action:none;outline:none}
+.knob{display:flex;flex-direction:column;align-items:center;gap:6px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline:none}
+.knob svg{touch-action:none}
+#knobsFx{display:flex;justify-content:center}
 .knob svg{cursor:ns-resize}
 .knob:focus-visible svg{filter:drop-shadow(0 0 6px var(--ac))}
 .knob .name{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
@@ -36,7 +40,7 @@ canvas#viz{width:100%;height:150px;display:block;border-radius:10px;background:#
 .vs input{writing-mode:vertical-lr;direction:rtl;height:130px;width:28px;accent-color:var(--ac);cursor:pointer;margin:0}
 .vs .name{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
 .vs .val{font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
-.stage{position:relative;height:440px;border-radius:10px;background:radial-gradient(70% 70% at 50% 45%,#1d2030,#0b0c11);overflow:hidden;cursor:grab;touch-action:none}
+.stage{position:relative;height:440px;touch-action:pan-y;border-radius:10px;background:radial-gradient(70% 70% at 50% 45%,#1d2030,#0b0c11);overflow:hidden;cursor:grab}
 .stage:active{cursor:grabbing}
 .stage canvas{display:block;width:100%;height:100%;transition:filter .15s}
 .zones{position:absolute;left:12px;right:12px;bottom:10px;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:11px;text-shadow:0 1px 3px #000;color:var(--mut);pointer-events:none}
@@ -45,6 +49,34 @@ canvas#viz{width:100%;height:150px;display:block;border-radius:10px;background:#
 .lvl{height:6px;background:#0e0f14;border-radius:3px;margin-top:10px;overflow:hidden}
 .lvl i{display:block;height:100%;width:0;background:var(--ac)}
 #msg{color:var(--mut);font-size:13px}
+button.big{min-height:44px}
+.tr{min-height:56px}
+@media (min-width:601px){.tracks{grid-template-columns:repeat(4,1fr);gap:10px}.tr{padding:12px}}
+/* iPad e schermi medi */
+@media (max-width:900px){
+  body{padding-top:max(14px,env(safe-area-inset-top))}
+  .knobs{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+  .stage{height:min(62vw,430px)}
+}
+/* iPhone e schermi stretti */
+@media (max-width:600px){
+  body{font-size:14px;padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+  h1{font-size:18px}
+  p.sub{margin-bottom:12px}
+  .panel{padding:14px 12px;margin-bottom:10px;border-radius:12px}
+  .panel.bar{position:sticky;top:6px;z-index:20;box-shadow:0 8px 24px rgba(0,0,0,.55);padding:10px 12px}
+  .tracks{grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+  .tr{padding:10px 12px}.tr b{font-size:16px}
+  .knobs{grid-template-columns:1fr 1fr;gap:14px 8px}
+  .knob svg{width:88px;height:88px}
+  .knob .val{font-size:20px}
+  .mixer{gap:8px;justify-content:space-between}
+  .vs{min-width:0;flex:1}
+  .vs input{height:140px;width:44px}
+  .stage{height:min(96vw,400px)}
+  .zones{font-size:10px;gap:2px 10px}
+  .sub.tip{font-size:11px}
+}
 .err{color:#ff8a8a!important}
 </style>
 </head>
@@ -52,17 +84,16 @@ canvas#viz{width:100%;height:150px;display:block;border-radius:10px;background:#
 <h1>Strudel Tool</h1>
 <p class="sub">Scegli una traccia, premi Play e gira le manopole: il suono cambia subito.</p>
 <div class="tracks" id="tracks"></div>
-<div class="panel">
+<div class="panel bar">
   <div class="play"><button class="big" id="play">▶ Play</button><span id="msg">Caricamento…</span></div>
 </div>
 <div class="panel">
   <div class="stage" id="stage">
     <div class="zones">
-      <span><i></i><b>Calotta alta</b> · Alti → spine</span>
-      <span><i></i><b>Fascia centrale</b> · Medi → onde</span>
-      <span><i></i><b>Calotta bassa</b> · Bassi → dimensione</span>
-      <span>Tono → colore · Filtro → lucidità · Beats → impulsi</span>
-      <span>Riverbero → alone · Delay → echi · BPM → velocità</span>
+      <span><i></i><b>Alti</b> → spine su tutta la superficie</span>
+      <span><i></i><b>Medi</b> → onde sulla fascia centrale</span>
+      <span><i></i><b>Bassi</b> → dimensione</span>
+      <span>Tono → colore · Filtro → lucidità · Beats → impulsi · Riverbero → alone · BPM → velocità</span>
     </div>
   </div>
 </div>
@@ -77,7 +108,7 @@ canvas#viz{width:100%;height:150px;display:block;border-radius:10px;background:#
   <div class="knobs" id="knobsFx"></div>
   <p class="sect">Equalizzatore e volume</p>
   <div class="mixer" id="mixer"></div>
-  <p class="sub" style="margin:16px 0 0;text-align:center;font-size:12px">Trascina su e giù, usa la rotellina o le frecce. Un clic sulla manopola la riporta al valore di partenza (negli slider, doppio clic).</p>
+  <p class="sub tip" style="margin:16px 0 0;text-align:center;font-size:12px">Trascina su e giù, usa la rotellina o le frecce. Un clic sulla manopola la riporta al valore di partenza (negli slider, doppio clic).</p>
 </div>
 
 <script>
@@ -100,8 +131,7 @@ const GKNOBS = [   // valori globali: valgono per tutte le tracce
   {key:'volume', label:'Volume', unit:' %', step:5, min:0,   max:100,def:80}
 ];
 const FKNOBS = [   // effetti: valgono per tutte le tracce, vanno nel codice Strudel
-  {key:'riverbero', label:'Riverbero', unit:' %', step:5, min:0, max:100, def:0, fx:true},
-  {key:'delay',     label:'Delay',     unit:' %', step:5, min:0, max:100, def:0, fx:true}
+  {key:'riverbero', label:'Riverbero', unit:' %', step:5, min:0, max:100, def:0, fx:true}
 ];
 const glob = {};
 FKNOBS.forEach(k => glob[k.key] = {min:k.min, max:k.max, def:k.def, val:k.def});
@@ -160,7 +190,6 @@ function buildCode(i){
     code = code.replace(new RegExp('(const\\s+' + k.key + '\\s*=\\s*)-?\\d+(?:\\.\\d+)?'), '$1' + params[i][k.key].val);
   code = code.trimEnd();
   if (glob.riverbero.val > 0) code += `.room(${glob.riverbero.val / 100}).roomsize(4)`;
-  if (glob.delay.val > 0) code += `.delay(${(glob.delay.val / 100 * .8).toFixed(2)}).delaytime(.25).delayfeedback(.5)`;
   return code;
 }
 
@@ -311,7 +340,7 @@ function draw(){
 }
 draw();
 
-/* ---- sfera 3D: ogni zona reagisce a un parametro ---- */
+/* ---- sfera 3D: ogni zona reagisce a un parametro. In Stop torna una sfera perfetta ---- */
 (function(){
   const stage = $('stage');
   if (typeof THREE === 'undefined'){ stage.insertAdjacentHTML('beforeend', '<p style="margin:auto;color:#8b90a5">Three.js non caricato (serve internet)</p>'); return; }
@@ -319,36 +348,42 @@ draw();
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   stage.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(42, 1, .1, 50); camera.position.set(0, .3, 6.4);
-  scene.add(new THREE.AmbientLight(0xffffff, .45));
-  const key = new THREE.DirectionalLight(0xffffff, .9); key.position.set(3, 4, 5); scene.add(key);
-  const rim = new THREE.PointLight(0xffffff, .7, 30); rim.position.set(-4, -2, 3); scene.add(rim);
+  const camera = new THREE.PerspectiveCamera(42, 1, .1, 50); camera.position.set(0, .2, 7.2);
+  scene.add(new THREE.AmbientLight(0xffffff, .35));
+  const key = new THREE.DirectionalLight(0xffffff, 1); key.position.set(3, 4, 5); scene.add(key);
+  const rim = new THREE.PointLight(0xffffff, .8, 30); rim.position.set(-4, -2, 3); scene.add(rim);
 
-  const geo = new THREE.SphereGeometry(1, 120, 80);
+  const geo = new THREE.SphereGeometry(1, 110, 74);
   const pos = geo.attributes.position, N = pos.count;
   const base = new Float32Array(N * 3), zy = new Float32Array(N), ang = new Float32Array(N), lat = new Float32Array(N);
-  const col = new Float32Array(N * 3);
+  const spN = new Float32Array(N), spH = new Float32Array(N), col = new Float32Array(N * 3);
   const sm = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  // spine distribuite in modo uniforme su tutta la sfera (punti di Fibonacci)
+  const SPIKES = 110, pts = [], c0 = Math.cos(.16);
+  for (let k = 0; k < SPIKES; k++){
+    const y = 1 - 2 * (k + .5) / SPIKES, rr = Math.sqrt(1 - y * y), a = k * 2.399963;
+    const q = Math.sin((k + 1) * 78.233) * 43758.5453;
+    pts.push([Math.cos(a) * rr, y, Math.sin(a) * rr, .55 + .65 * (q - Math.floor(q))]);
+  }
   for (let i = 0; i < N; i++){
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
     base[i*3] = x; base[i*3+1] = y; base[i*3+2] = z;
     zy[i] = y; ang[i] = Math.atan2(z, x); lat[i] = Math.asin(y);
-    const L = .62 + .38 * sm(-.9, .9, y);            // calotta alta più chiara, bassa più scura
+    let best = -1, h = 1;
+    for (const q of pts){ const d = x * q[0] + y * q[1] + z * q[2]; if (d > best){ best = d; h = q[3]; } }
+    spN[i] = Math.max(0, (best - c0) / (1 - c0)); spH[i] = h;
+    const L = .5 + .5 * sm(-.9, .9, y);              // calotta alta più chiara, bassa più scura
     col[i*3] = col[i*3+1] = col[i*3+2] = L;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const mat = new THREE.MeshPhongMaterial({vertexColors:true, color:0xff4d6d, shininess:40, specular:0x888888});
   const mesh = new THREE.Mesh(geo, mat);
   const group = new THREE.Group(); group.add(mesh); scene.add(group);
-  // echi (delay): copie a griglia, in ritardo di rotazione
-  const ghosts = [1, 2, 3].map(i => {
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({wireframe:true, transparent:true, opacity:0, depthWrite:false, color:0xff4d6d}));
-    group.add(m); return m;
-  });
 
   function resize(){
     const w = stage.clientWidth, h = stage.clientHeight;
     renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    camera.position.z = w / h < .9 ? 7.2 / Math.max(.62, w / h * 1.05) : 7.2;     // schermi stretti: sfera più piccola
   }
   new ResizeObserver(resize).observe(stage); resize();
 
@@ -357,10 +392,11 @@ draw();
   stage.addEventListener('pointerdown', e => { drag = {x:e.clientX, y:e.clientY, yaw, pitch}; stage.setPointerCapture(e.pointerId); });
   stage.addEventListener('pointermove', e => { if (!drag) return; yaw = drag.yaw + (e.clientX - drag.x) * .01; pitch = Math.max(-1.2, Math.min(1.2, drag.pitch + (e.clientY - drag.y) * .01)); });
   stage.addEventListener('pointerup', () => drag = null);
+  stage.addEventListener('pointercancel', () => drag = null);
 
   const lv = (o) => (o.val - o.min) / (o.max - o.min);      // 0..1
   const au = {bass:0, mid:0, high:0};
-  let t0 = performance.now(), spin = 0, hold = 0;
+  let t0 = performance.now(), spin = 0, amt = 0;
   function bands(){
     let b = 0, m = 0, h = 0;
     if (playing && eq){
@@ -373,49 +409,46 @@ draw();
     au.mid  += (m - au.mid)  * (m > au.mid  ? .4 : .12);
     au.high += (h - au.high) * (h > au.high ? .5 : .15);
   }
+  const REST = .85;                                         // raggio della sfera a riposo
   function frame(now){
     requestAnimationFrame(frame);
     if (!params[current] || !params[current].bpm) return;      // tracce non ancora caricate
     const dt = Math.min(.05, (now - t0) / 1000); t0 = now; const T = now / 1000;
     bands();
+    amt += ((playing ? 1 : 0) - amt) * Math.min(1, dt * 4);    // 1 = deformata, 0 = sfera perfetta
     const P = params[current];
     const bpm = P.bpm.val, beats = P.beats.val;
     const aBassi = lv(glob.bassi), aMedi = lv(glob.medi), aAlti = lv(glob.alti), vol = glob.volume.val / 100;
-    const filt = lv(P.filtro), hue = lv(P.tono), rev = glob.riverbero.val / 100, dly = glob.delay.val / 100;
-    const live = playing ? 1 : 0;
+    const filt = lv(P.filtro), hue = lv(P.tono), rev = glob.riverbero.val / 100;
 
     // forza di ogni zona: valore della manopola + energia reale della musica
-    const sizeK  = .72 + aBassi * .55 + au.bass * .22;
-    const spikeK = aAlti * (.55 + au.high * 1.1);
-    const sharp  = 2 + aAlti * 16;
-    const waveK  = aMedi * .26 * (.6 + au.mid * 2);
+    const sizeK  = .45 + aBassi * .8 + au.bass * .3;
+    const spikeL = Math.min(1.25, Math.pow(aAlti, 1.5) * 1.3 * (.5 + au.high * 1.0));
+    const expo   = 2 + aAlti * 5;                               // più alti = spine più sottili e aguzze
+    const waveK  = Math.pow(aMedi, 1.3) * .5 * (.5 + au.mid * 2.4);
     const bar = 240 / bpm, phase = ((T / bar) * beats) % 1;
-    const pulse = live * Math.exp(-phase * 5) * .09;
-    spin += dt * (.1 + live * bpm / 120 * .55);
+    const pulse = Math.exp(-phase * 5) * .2;
+    spin += dt * (.12 + amt * bpm / 120 * .6);
 
+    const rBase = REST + (sizeK - REST) * amt;
     for (let i = 0; i < N; i++){
       const y = zy[i], th = ang[i], la = lat[i];
-      const wTop = sm(.2, .85, y), wBot = sm(.2, .85, -y), wMid = Math.exp(-(y / .38) * (y / .38));
-      let r = sizeK * (1 + wBot * aBassi * .18 + wBot * au.bass * .18) + pulse;
-      const sp = Math.pow(Math.max(0, Math.cos(th * 9 + spin * .7) * Math.cos(la * 8)), sharp);
-      r += wTop * spikeK * sp * 1.1;
-      r += wMid * waveK * Math.sin(th * 5 + la * 3 + T * (1 + bpm / 60));
+      const wBot = sm(.15, .85, -y), wMid = Math.exp(-(y / .4) * (y / .4));
+      let r = rBase + amt * (pulse + wBot * au.bass * .35 + wBot * (aBassi - .5) * .35);
+      r += amt * spikeL * spH[i] * Math.pow(spN[i], expo);
+      r += amt * wMid * waveK * Math.sin(th * 5 + la * 3 + T * (1 + bpm / 60));
       pos.setXYZ(i, base[i*3] * r, base[i*3+1] * r, base[i*3+2] * r);
     }
     pos.needsUpdate = true; geo.computeVertexNormals();
 
     group.rotation.y = spin + yaw; group.rotation.x = .25 + pitch;
-    const c = new THREE.Color().setHSL(hue * .85, .72, .28 + filt * .34);
-    mat.color.copy(c); mat.shininess = 4 + filt * 160; mat.emissive.setHSL(hue * .85, .8, .05 + vol * .12);
-    mat.specular.setScalar(.15 + filt * .7);
-    rim.color.setHSL(hue * .85 + .1, .8, .6); rim.intensity = .3 + vol * .8;
-    ghosts.forEach((g, k) => {
-      g.material.color.copy(c); g.material.opacity = dly * (.5 - k * .14);
-      g.rotation.y = -(k + 1) * .22 * (.4 + dly); g.scale.setScalar(1 + (k + 1) * .05 * dly);
-      g.visible = dly > 0;
-    });
+    const c = new THREE.Color().setHSL(hue * .9, .9, .1 + filt * .56);
+    mat.color.copy(c); mat.shininess = 2 + filt * 220; mat.emissive.setHSL(hue * .9, .9, .01 + vol * .2);
+    mat.specular.setScalar(.05 + filt * .95);
+    rim.color.setHSL(hue * .9 + .1, .9, .6); rim.intensity = .2 + vol * 1.1;
     // riverbero = alone
-    renderer.domElement.style.filter = rev > 0 ? `drop-shadow(0 0 ${6 + rev * 40}px hsla(${hue * 306},80%,60%,${.25 + rev * .55}))` : 'none';
+    const hc = `hsla(${Math.round(hue * 324)},90%,62%,`;
+    renderer.domElement.style.filter = rev > 0 ? `drop-shadow(0 0 ${rev * 22}px ${hc}${.5 + rev * .5})) drop-shadow(0 0 ${rev * 70}px ${hc}${rev}))` : 'none';
     renderer.render(scene, camera);
   }
   requestAnimationFrame(frame);
