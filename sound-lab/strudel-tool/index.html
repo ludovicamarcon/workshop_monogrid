@@ -172,19 +172,22 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
 .dd-item:hover,.dd-item:focus-visible{background:var(--st2);color:var(--tx);outline:none}
 .dd-item.on{color:var(--tx);box-shadow:inset 2px 0 0 var(--tx)}
 
-/* equalizzatore: tre slider (bassi, medi, alti) */
-.eq{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 18px;margin-bottom:14px}
-.eqr{display:grid;grid-template-columns:1fr auto;grid-template-areas:'l v' 's s';align-items:center;gap:0 8px;font-family:var(--mono,monospace);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
-.eqr label{grid-area:l;color:var(--mut)}
-.eqr output{grid-area:v}
-.eqr input{grid-area:s}
-.eqr output{text-align:right;font-variant-numeric:tabular-nums;color:var(--tx)}
-.eqr input{-webkit-appearance:none;appearance:none;width:100%;height:22px;margin:0;background:transparent;cursor:pointer}
-.eqr input::-webkit-slider-runnable-track{height:1px;background:var(--tx);opacity:.7}
-.eqr input::-moz-range-track{height:1px;background:var(--tx);opacity:.7}
-.eqr input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border:2px solid var(--tx);background:var(--bg);border-radius:2px;margin-top:-6px;box-shadow:0 0 0 2px var(--bg)}
+/* equalizzatore: tre slider verticali (bassi, medi, alti) */
+.eqsect{margin-top:26px!important}   /* un po' di spazio sotto le manopole */
+.eq{display:flex;justify-content:space-around;gap:10px;margin-bottom:16px}
+.eqr{display:flex;flex-direction:column;align-items:center;gap:6px;font-family:var(--mono,monospace);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.eqr label{order:3;color:var(--mut)}
+.eqr output{order:1;color:var(--tx);font-variant-numeric:tabular-nums;white-space:nowrap}
+.eqr input{order:2;-webkit-appearance:none;appearance:none;writing-mode:vertical-lr;direction:rtl;width:24px;height:110px;margin:0;background:transparent;cursor:pointer}
+.eqr input::-webkit-slider-runnable-track{width:1px;background:var(--tx);opacity:.7}
+.eqr input::-moz-range-track{width:1px;background:var(--tx);opacity:.7}
+.eqr input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border:2px solid var(--tx);background:var(--bg);border-radius:2px;margin-left:-6px;box-shadow:0 0 0 2px var(--bg)}
 .eqr input::-moz-range-thumb{width:10px;height:10px;border:2px solid var(--tx);background:var(--bg);border-radius:2px}
 .eqr input:focus-visible{outline:1px dashed var(--tx);outline-offset:3px}
+
+@media (min-width:601px) and (max-width:1400px) and (pointer:coarse), (min-width:601px) and (max-width:1100px){
+  .eqr input{height:62px}.eq{margin-bottom:6px;gap:6px}.eqr{gap:3px;font-size:11px}   /* su iPad tutto deve stare in una schermata */
+}
 
 /* ===== Stile incisione: solo bianco e grigi su nero, linee sottili e contorni netti (solo interfaccia) ===== */
 :root{--bg:#000!important;--card:#000;--line:rgba(255,255,255,.3);--tx:#fff;--mut:rgba(255,255,255,.55);--ac:#fff!important;
@@ -255,7 +258,7 @@ select{border-radius:3px;background:transparent;font-family:var(--mono);font-siz
   <p class="sect s1">Parametri</p>
   <div class="knobs" id="knobs"></div>
   <div class="beat">
-    <p class="sect s2">Equalizzatore</p>
+    <p class="sect s2 eqsect">Equalizzatore</p>
     <div class="eq" id="eq"></div>
     <p class="sect s2">Beat (16 step)</p>
     <div class="grid" id="grid"></div>
