@@ -1,5 +1,4 @@
-# Genera le mappe del vetro (rilievo e lucidita) con Blender: ondulazioni morbide del vetro soffiato
-# piu qualche piccolo graffio. Le immagini si ripetono senza giunture.
+# Genera la mappa di rilievo del vetro con Blender: ondulazioni morbidissime del vetro soffiato, senza graffi. Le immagini si ripetono senza giunture.
 # Uso:  Blender -b --python blender/crea_vetro.py
 import bpy, numpy as np, os
 rng = np.random.default_rng(7)
@@ -17,7 +16,7 @@ for _ in range(40):                                   # graffi sottili
     d = ((u - cx + .5) % 1 - .5) * np.sin(a) - ((v - cy + .5) % 1 - .5) * np.cos(a)
     t = ((u - cx + .5) % 1 - .5) * np.cos(a) + ((v - cy + .5) % 1 - .5) * np.sin(a)
     sc = np.maximum(sc, np.exp(-(d / .0009) ** 2) * (np.abs(t) < L))
-height = h * .01 + sc * .004
+height = h * .004          # solo ondulazioni leggerissime, niente graffi (sc resta calcolato ma non usato)
 gx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * N * .5
 gy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * N * .5
 nz = 1 / np.sqrt(gx ** 2 + gy ** 2 + 1)

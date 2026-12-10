@@ -577,9 +577,9 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   // vetro: due gusci trasparenti (fronte e retro) con ondulazioni e graffi generati in Blender
   const vt=f=>{const t=L.load('textures/vetro/'+f+'.jpg');t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,2);return t};
   const vNor=vt('normal');
-  M.vetroF=new THREE.MeshStandardMaterial({color:0x000000,roughness:.05,metalness:0,normalMap:vNor,normalScale:new THREE.Vector2(1.6,1.6),
+  M.vetroF=new THREE.MeshStandardMaterial({color:0x000000,roughness:.05,metalness:0,normalMap:vNor,normalScale:new THREE.Vector2(1,1),
     envMap:env,envMapIntensity:3,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});  // solo riflessi, sommati alla scena: il vetro non si 'sporca' di grigio
-  M.vetroB=new THREE.MeshStandardMaterial({color:0xdcefff,roughness:.05,metalness:0,normalMap:vNor,normalScale:new THREE.Vector2(1.6,1.6),
+  M.vetroB=new THREE.MeshStandardMaterial({color:0xdcefff,roughness:.05,metalness:0,normalMap:vNor,normalScale:new THREE.Vector2(1,1),
     envMap:env,envMapIntensity:.8,transparent:true,opacity:.07,depthWrite:false,side:THREE.BackSide});
   const mesh=new THREE.Mesh(geo,M.acciaio),meshBack=new THREE.Mesh(geo,M.vetroB);
   meshBack.visible=false;meshBack.renderOrder=0;mesh.renderOrder=1;
