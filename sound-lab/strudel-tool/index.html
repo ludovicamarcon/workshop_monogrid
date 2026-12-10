@@ -171,6 +171,18 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
 .dd-item:hover,.dd-item:focus-visible{background:var(--st2);color:var(--tx);outline:none}
 .dd-item.on{color:var(--tx);box-shadow:inset 2px 0 0 var(--tx)}
 
+/* equalizzatore: tre slider (bassi, medi, alti) */
+.eq{display:grid;gap:8px;min-width:210px}
+.eqr{display:grid;grid-template-columns:48px 1fr 56px;align-items:center;gap:10px;font-family:var(--mono,monospace);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+.eqr label{color:var(--mut)}
+.eqr output{text-align:right;font-variant-numeric:tabular-nums;color:var(--tx)}
+.eqr input{-webkit-appearance:none;appearance:none;width:100%;height:22px;margin:0;background:transparent;cursor:pointer}
+.eqr input::-webkit-slider-runnable-track{height:1px;background:var(--tx);opacity:.7}
+.eqr input::-moz-range-track{height:1px;background:var(--tx);opacity:.7}
+.eqr input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border:2px solid var(--tx);background:var(--bg);border-radius:2px;margin-top:-6px;box-shadow:0 0 0 2px var(--bg)}
+.eqr input::-moz-range-thumb{width:10px;height:10px;border:2px solid var(--tx);background:var(--bg);border-radius:2px}
+.eqr input:focus-visible{outline:1px dashed var(--tx);outline-offset:3px}
+
 /* ===== Stile incisione: solo bianco e grigi su nero, linee sottili e contorni netti (solo interfaccia) ===== */
 :root{--bg:#000!important;--card:#000;--line:rgba(255,255,255,.3);--tx:#fff;--mut:rgba(255,255,255,.55);--ac:#fff!important;
   --glass:rgba(0,0,0,.55);--st:rgba(255,255,255,.04);--st2:rgba(255,255,255,.1);--fix:rgba(0,0,0,.7);--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
@@ -251,6 +263,7 @@ select{border-radius:3px;background:transparent;font-family:var(--mono);font-siz
     <div class="opt"><h2>Strati</h2><div class="chips" id="layers"></div></div>
     <div class="opt"><h2>Visualizzatore</h2><div class="chips" id="vizs"></div></div>
     <div class="opt"><h2>Fondo</h2><div class="chips" id="bgs"></div></div>
+    <div class="opt eqbox"><h2>Equalizzatore</h2><div class="eq" id="eq"></div></div>
   </div>
   <div class="savebar"><button class="big" id="confirm">CONFERMA</button><span id="saved"></span></div>
 </div>
@@ -337,18 +350,20 @@ const TR=[
 const toArr=s=>[...s].map(c=>c==='x');
 const st=TR.map(T=>({bpm:T.bpm,trans:0,d:{k:toArr(T.drums.k),s:toArr(T.drums.s),h:toArr(T.drums.h)}}));
 const layers={Batteria:true,Basso:true,Armonia:true,Melodia:true};
-const glob={filt:100,vol:70,tint:0};   // tint: tinta della sfera, uguale per tutte le tracce (l'ultimo valore dato alla Tonalita)
+const glob={filt:100,vol:70,tint:0,eq:[0,0,0]};   // eq: bassi, medi, alti in dB (-12 ... +12)   // tint: tinta della sfera, uguale per tutte le tracce (l'ultimo valore dato alla Tonalita)
 let cur=0,playing=false,step=0,nextT=0,timer=null;
 const hits={k:0,s:0,h:0,b:0,p:0,m:0};      // impulsi reali, per la sfera
 
 // ---------- AUDIO ----------
-let ctx,out,filt,dly,dsend,noise,an,fd,td;
+let ctx,out,filt,dly,dsend,noise,an,fd,td,eqN;
 function init(){
   if(ctx)return;
   ctx=new (window.AudioContext||window.webkitAudioContext)();
   out=ctx.createGain();filt=ctx.createBiquadFilter();filt.type='lowpass';filt.Q.value=.8;
   const comp=ctx.createDynamicsCompressor();
-  out.connect(filt);filt.connect(comp);comp.connect(ctx.destination);
+  // equalizzatore a 3 bande: bassi (scaffale basso), medi (campana), alti (scaffale alto)
+  eqN=[['lowshelf',200,.7],['peaking',1000,.8],['highshelf',4000,.7]].map(([t,f,q],i)=>{const n=ctx.createBiquadFilter();n.type=t;n.frequency.value=f;n.Q.value=q;n.gain.value=glob.eq[i];return n});
+  out.connect(eqN[0]);eqN[0].connect(eqN[1]);eqN[1].connect(eqN[2]);eqN[2].connect(filt);filt.connect(comp);comp.connect(ctx.destination);
   an=ctx.createAnalyser();an.fftSize=1024;an.smoothingTimeConstant=.8;comp.connect(an);
   fd=new Uint8Array(an.frequencyBinCount);td=new Uint8Array(an.fftSize);
   dly=ctx.createDelay(1);const fb=ctx.createGain();fb.gain.value=.38;
@@ -361,6 +376,7 @@ function init(){
 const hz=m=>440*Math.pow(2,(m-69)/12);
 function applyMix(){
   if(!ctx)return;
+  if(eqN)eqN.forEach((n,i)=>n.gain.setTargetAtTime(glob.eq[i],ctx.currentTime,.03));
   filt.frequency.setTargetAtTime(250*Math.pow(16000/250,glob.filt/100),ctx.currentTime,.03);
   out.gain.setTargetAtTime(1.5*glob.vol/100,ctx.currentTime,.03);   // curva piu dolce e piu forte: a 70% e' quasi il doppio di prima, a 15% quasi 4 volte
   dly.delayTime.setTargetAtTime(60/st[cur].bpm*.75,ctx.currentTime,.05);
@@ -818,8 +834,22 @@ buildTracks();buildLayers();buildViz();setFondo(false);KN.forEach(makeKnob);sele
 
 // ---------- CONFERMA: salva le impostazioni di questa sfera ----------
 const SAVE_KEY='soundlab.sfera';
+(function buildEq(){
+  const rows=[['Bassi',0],['Medi',1],['Alti',2]],box=$('eq');
+  rows.forEach(([name,i])=>{
+    const r=document.createElement('div');r.className='eqr';
+    r.innerHTML=`<label for="eq${i}">${name}</label><input type="range" id="eq${i}" min="-12" max="12" step="1" value="0" aria-label="${name}"><output id="eqv${i}">0 dB</output>`;
+    box.appendChild(r);
+    const inp=r.querySelector('input'),o=r.querySelector('output');
+    const upd=()=>{glob.eq[i]=+inp.value;o.textContent=(inp.value>0?'+':'')+inp.value+' dB';applyMix()};
+    inp.oninput=()=>{upd();uiClick(.8+.4*(+inp.value+12)/24,.03)};
+    inp.ondblclick=()=>{inp.value=0;upd()};   // doppio clic = a zero
+    inp._upd=upd;
+  });
+})();
+function setEq(a){(a||[0,0,0]).forEach((v,i)=>{const inp=$('eq'+i);inp.value=v;inp._upd()})}
 function stato(){return {traccia:TR[cur].name,bpm:st[cur].bpm,tonalita:st[cur].trans,filtro:glob.filt,volume:glob.vol,
-  beat:st[cur].d,strati:{...layers},visualizzatore:VZ[vz],materiale:$('mat').value,fondo:light?'chiaro':'scuro',salvato:new Date().toISOString()}}
+  beat:st[cur].d,strati:{...layers},visualizzatore:VZ[vz],materiale:$('mat').value,fondo:light?'chiaro':'scuro',eq:[...glob.eq],salvato:new Date().toISOString()}}
 $('confirm').onclick=()=>{
   const s=stato();
   try{localStorage.setItem(SAVE_KEY,JSON.stringify(s))}catch(e){$('saved').textContent='Non riesco a salvare in questo browser.';return}
@@ -830,7 +860,7 @@ $('confirm').onclick=()=>{
   if(!s)return;
   const i=TR.findIndex(T=>T.name===s.traccia);if(i<0)return;
   st[i].bpm=s.bpm;st[i].trans=s.tonalita;glob.tint=s.tonalita;st[i].d=s.beat;
-  glob.filt=s.filtro;glob.vol=s.volume;Object.assign(layers,s.strati);
+  glob.filt=s.filtro;glob.vol=s.volume;setEq(s.eq);Object.assign(layers,s.strati);
   const v=VZ.indexOf(s.visualizzatore);if(v>=0)vz=v;
   if($('mat').querySelector('option[value="'+s.materiale+'"]')){$('mat').value=s.materiale;$('mat').dispatchEvent(new Event('change'))}
   setFondo(s.fondo==='chiaro');select(i);buildLayers();buildViz();
