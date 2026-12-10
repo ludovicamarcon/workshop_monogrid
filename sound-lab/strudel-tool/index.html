@@ -559,7 +559,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   const group=new THREE.Group();group.add(meshBack);group.add(mesh);scene.add(group);
   // capelli: la sfera viene ridisegnata 30 volte, ogni volta un po' piu in fuori. Ogni strato mostra solo i fili
   // piu lunghi di lui, quindi i capelli sembrano veri ma costano poco. Gli strati condividono la stessa forma della sfera.
-  const HAIR=30,hu={uLen:{value:.4},uDen:{value:70},uWind:{value:.4},uTime:{value:0},uCol:{value:new THREE.Color('#ff7aa8')},
+  const HAIR=44,hu={uLen:{value:.4},uDen:{value:115},uWind:{value:.4},uTime:{value:0},uCol:{value:new THREE.Color('#ff7aa8')},
     uKey:{value:key.position.clone().normalize()},uBack:{value:rim.position.clone().normalize()}};
   const hvs=`uniform float uLen,uWind,uTime,uLayer;varying vec2 vUv;varying vec3 vN;
 void main(){vUv=uv;float l=uLayer;vec3 n=normalize(normal);
@@ -573,13 +573,13 @@ float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
   float r=.5+.5*h1(id);
   float d=length(f+(vec2(h1(id+7.1),h1(id+3.3))-.5)*.3)*2.0;
-  if(uLayer>r||d>(1.0-uLayer/r)*.85+.08)discard;                // il filo si assottiglia verso la punta
+  if(uLayer>r||d>(1.0-uLayer/r)*.6+.04)discard;                // il filo si assottiglia verso la punta
   vec3 n=normalize(vN);
-  float key=max(dot(n,uKey)*.6+.4,0.0),back=max(dot(n,uBack),0.0);
-  float root=mix(.3,1.0,uLayer);                                 // radice piu scura
-  vec3 tone=uCol*(.85+.3*h1(id+1.7));
+  float key=max(dot(n,uKey)*.5+.5,0.0),back=max(dot(n,uBack),0.0);
+  float root=mix(.18,1.0,sqrt(uLayer));                                 // radice piu scura
+  vec3 tone=uCol*(.7+.6*h1(id+1.7));
   vec3 c=tone*(.12+key*vec3(1.0,.9,.85)*1.0+back*.5)*root;
-  c+=pow(1.0-abs(n.z),3.0)*.1*uCol*uLayer;
+  c+=pow(1.0-abs(n.z),2.5)*.5*mix(uCol,vec3(1.0),.5)*uLayer*uLayer;   // bordo chiaro come nel render di Blender
   gl_FragColor=vec4(c,1.0);}`;
   const hairGroup=new THREE.Group();group.add(hairGroup);
   for(let i=1;i<=HAIR;i++)hairGroup.add(new THREE.Mesh(geo,new THREE.ShaderMaterial({uniforms:Object.assign({uLayer:{value:i/HAIR}},hu),vertexShader:hvs,fragmentShader:hfs})));
