@@ -149,11 +149,24 @@ function wingMesh(shape,sc,mat,curl){
  const m=new T.Mesh(geo,mat);m.castShadow=true;return m}
 function addWings(g,cfg,n,mat){cfg.slice(0,n).forEach((c,i)=>[1,-1].forEach(s=>{const pv=new T.Group();pv.position.set(c.pos[0]*s,c.pos[1],c.pos[2]);pv.scale.x=s;pv.add(wingMesh(c.shape,c.sc,Array.isArray(mat)?mat[i]:mat,c.curl||.03));g.add(pv);g.userData.wings.push({pv,s,base:c.tilt,ph:i*.9})}))}
 function butterflyTex(h){return cv(512,512,(g,w,H)=>{
- const r=g.createRadialGradient(0,H/2,10,0,H/2,w*1.05);r.addColorStop(0,hsl(h,50,10));r.addColorStop(.16,hsl(h,70,26));r.addColorStop(.55,hsl(h,78,42));r.addColorStop(.88,hsl(h,80,38));r.addColorStop(.96,hsl(h,45,12));r.addColorStop(1,hsl(h,30,7));g.fillStyle=r;g.fillRect(0,0,w,H);
- g.strokeStyle='rgba(20,8,4,.32)';g.lineWidth=2;for(let i=0;i<11;i++){g.beginPath();g.moveTo(0,H/2);g.quadraticCurveTo(w*.5,H*(.5+(i/10-.5)*.5),w,H*i/10);g.stroke()}
- const R=rngf(9);g.lineWidth=1;for(let i=0;i<2600;i++){const x=R()*w,y=R()*H;g.strokeStyle=R()>.5?'rgba(255,230,200,.07)':'rgba(0,0,0,.09)';g.beginPath();g.moveTo(x,y);g.lineTo(x+R()*14,y+(R()-.5)*8);g.stroke()}
- [[.68,.3,.08],[.7,.74,.065]].forEach(([x,y,rr])=>{const X=x*w,Y=y*H,q=rr*w;[[1.7,hsl(h,30,9)],[1.3,hsl(h+185,70,58)],[.85,hsl(h,30,8)]].forEach(([k,c])=>{g.fillStyle=c;g.beginPath();g.arc(X,Y,q*k,0,7);g.fill()});g.fillStyle='rgba(255,255,255,.7)';g.beginPath();g.arc(X-q*.3,Y-q*.3,q*.22,0,7);g.fill()});
- g.fillStyle='rgba(245,235,215,.9)';for(let i=0;i<7;i++){const a=(i/6-.5)*1.9;g.beginPath();g.arc(w*.93,H*(.5+Math.sin(a)*.46),4,0,7);g.fill()}})}
+ const hh=(h%360+360)%360,r=g.createRadialGradient(0,H/2,10,0,H/2,w*1.05);r.addColorStop(0,hsl(hh,55,11));r.addColorStop(.14,hsl(hh,72,24));r.addColorStop(.42,hsl(hh+8,88,45));r.addColorStop(.7,hsl(hh+14,92,56));r.addColorStop(1,hsl(hh+6,85,42));g.fillStyle=r;g.fillRect(0,0,w,H);
+ const R=rngf(9);g.lineCap='round';
+ /* nervature: tronchi che partono dal corpo, rastremati, con una o due biforcazioni */
+ const vein=(x0,y0,cx,cy,x1,y1,a,b)=>{let px=x0,py=y0;for(let k=1;k<=14;k++){const t=k/14,u=1-t,x=u*u*x0+2*u*t*cx+t*t*x1,y=u*u*y0+2*u*t*cy+t*t*y1;g.lineWidth=a+(b-a)*t;g.beginPath();g.moveTo(px,py);g.lineTo(x,y);g.stroke();px=x;py=y}};
+ const bez=(x0,y0,cx,cy,x1,y1,t)=>{const u=1-t;return[u*u*x0+2*u*t*cx+t*t*x1,u*u*y0+2*u*t*cy+t*t*y1]};
+ g.strokeStyle=`hsla(${hh},60%,9%,.42)`;
+ for(let i=0;i<7;i++){const ty=H*(.07+.86*i/6),cy=H/2+(ty-H/2)*.35,ex=w*(.95-.1*Math.pow((i-3)/3,2));vein(0,H/2,w*.45,cy,ex,ty,3.2,1.1);
+  [.5,.72].forEach((t,j)=>{const[bx,by]=bez(0,H/2,w*.45,cy,ex,ty,t),d=(j?1:-1)*(i%2?1:-1);vein(bx,by,bx+w*.2,by+d*H*.05,ex*(.98),ty+d*H*.075,1.8-j*.4,.7)});
+  if(i%2===0){const[bx,by]=bez(0,H/2,w*.45,cy,ex,ty,.38);vein(bx,by,bx+w*.2,by+(ty<H/2?-1:1)*H*.03,ex*.93,ty+(ty<H/2?1:-1)*H*.06,1.5,.6)}}
+ /* nervature trasversali sottili vicino al margine */
+ g.lineWidth=1;g.strokeStyle=`hsla(${hh},60%,9%,.2)`;for(let k=0;k<3;k++){const q=w*(.66+.07*k);g.beginPath();g.arc(0,H/2,q,-.62,.62);g.stroke()}
+ /* striature di scaglie, delicate */
+ g.lineWidth=1;for(let i=0;i<2600;i++){const x=R()*w,y=R()*H;g.strokeStyle=R()>.5?'rgba(255,235,210,.06)':'rgba(0,0,0,.07)';g.beginPath();g.moveTo(x,y);g.lineTo(x+R()*14,y+(R()-.5)*8);g.stroke()}
+ /* bordo scuro morbido lungo il margine */
+ const o=g.createRadialGradient(0,H/2,10,0,H/2,w*1.05);o.addColorStop(0,`hsla(${hh},50%,8%,0)`);o.addColorStop(.8,`hsla(${hh},50%,8%,0)`);o.addColorStop(.92,`hsla(${hh},50%,8%,.55)`);o.addColorStop(1,`hsla(${hh},45%,6%,.92)`);g.fillStyle=o;g.fillRect(0,0,w,H);
+ const bd=g.createLinearGradient(0,0,0,H);bd.addColorStop(0,`hsla(${hh},50%,8%,.55)`);bd.addColorStop(.1,`hsla(${hh},50%,8%,0)`);bd.addColorStop(.9,`hsla(${hh},50%,8%,0)`);bd.addColorStop(1,`hsla(${hh},50%,8%,.55)`);g.fillStyle=bd;g.fillRect(0,0,w,H);
+ /* gocce chiare dentro il bordo */
+ for(let i=0;i<9;i++){const q=i/8-.5,a=q*1.9,x=w*(.9-.13*Math.pow(q*2,2)),y=H*(.5+Math.sin(a)*.46),s=4.5-Math.abs(q)*2;g.save();g.translate(x,y);g.rotate(a*.8);g.fillStyle=hsl(hh+10,55,88)+'';g.globalAlpha=.85;g.beginPath();g.moveTo(-s*2.4,0);g.bezierCurveTo(-s,-s*1.1,s*1.1,-s*1.1,s*1.1,0);g.bezierCurveTo(s*1.1,s*1.1,-s,s*1.1,-s*2.4,0);g.fill();g.restore()}})}
 function membraneTex(h,s){return cv(512,256,(g,w,H)=>{
  g.fillStyle=`hsla(${h},${s}%,70%,.38)`;g.fillRect(0,0,w,H);g.strokeStyle='rgba(40,28,18,.9)';g.lineWidth=3;
  for(let i=0;i<7;i++){g.beginPath();g.moveTo(0,H*.5);g.quadraticCurveTo(w*.5,H*(.5+(i/6-.5)*.5),w,H*(.12+.76*i/6));g.stroke()}
@@ -168,7 +181,7 @@ function mkButterfly(p){const g=new T.Group();g.userData.wings=[];
  [1,-1].forEach(s=>g.add(ell(blk,.1,.12,.1,.13*s,.05,.7)));
  legs(g,dark(.5),[[[.1,-.15,.3],[.4,-.4,.45],[.6,-.8,.5]],[[.12,-.15,.1],[.45,-.45,.1],[.7,-.9,.05]],[[.1,-.12,-.1],[.4,-.4,-.3],[.55,-.85,-.5]]],.022);
  [1,-1].forEach(s=>antenna(g,p.a,s,V(.07*s,.16,.7),1.5,dark(.4),.016));
- const tx=butterflyTex(p.h),m=new T.MeshPhysicalMaterial({map:tx,roughness:.5,metalness:.05,side:T.DoubleSide});
+ const tx=butterflyTex(p.h),m=new T.MeshPhysicalMaterial({map:tx,roughness:.45,metalness:.05,sheen:new T.Color().setHSL(((p.h+40)%360)/360,.85,.65),clearcoat:.25,clearcoatRoughness:.2,side:T.DoubleSide});
  addWings(g,[{shape:SH.bf[0],sc:1,pos:[.15,.1,.2],tilt:.2},{shape:SH.bf[1],sc:1,pos:[.15,.08,-.1],tilt:.14},{shape:SH.bf[2],sc:.9,pos:[.15,.15,.3],tilt:.3}],p.w+1,m);return g}
 function mkLadybug(p){const g=new T.Group();g.userData.wings=[];
  const red=shell(col(p.h,90,36),.14),blk=dark(.18),rx=1,ry=.82,rz=1.28,cy=.1,cz=-.1;
