@@ -591,7 +591,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
     const sizeBase=.72+.12*lB+.2*lb*kC;
     const sizePulse=.3*(hits.k*lb*(.5+.5*kC)+hits.b*lB*.8)+au.bass*.25;
     const waveK=(.2*lb*sC+.28*lA)*.7+.5*(hits.s*lb+hits.p*lA*.7)+au.mid*.8*(lb+lA>0?1:0);
-    const spikeL=Math.min(1.3,(.3*lb*hC+.5*lM)*(.7+hits.h*.8+hits.m*.8)+au.high*.8*(lb+lM>0?1:0));
+    const spikeL=.65*Math.min(1.3,(.3*lb*hC+.5*lM)*(.7+hits.h*.8+hits.m*.8)+au.high*.8*(lb+lM>0?1:0));
     const expo=1.6+3.4*Math.min(1,.5*lb*hC+.6*lM);
     spin+=dt*(.12+amt*bpm/120*.6);
 
