@@ -677,10 +677,10 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
   float edge=(1.0-uLayer/r)*.5+.28;                                // il filo si assottiglia ma la punta resta tonda, non appuntita
   float al=smoothstep(edge,edge-.3,d);if(al<.02)discard;                // bordo sfumato: niente puntini che sfarfallano
   vec3 n=normalize(vN);
-  float key=smoothstep(-.05,.9,dot(n,uKey)),back=max(dot(n,uBack),0.0);   // luce piu netta: il lato lontano dalla luce scende nel buio
+  float key=smoothstep(-.05,.9,dot(n,uKey)),back=smoothstep(-.25,.85,dot(n,uBack));   // luce piu netta: il lato lontano dalla luce scende nel buio
   float root=mix(.18,1.0,sqrt(uLayer));                                 // radice piu scura
   vec3 tone=uCol*(.7+.6*h1(id+1.7));
-  vec3 c=tone*(.03+key*uKI*vec3(1.0,.9,.85)*1.15+back*uBI*.6)*root;
+  vec3 c=tone*(.03+key*uKI*vec3(1.0,.9,.85)*1.15+back*uBI*3.2)*root;
   c+=pow(1.0-abs(n.z),2.5)*.5*mix(uCol,vec3(1.0),.5)*uLayer*uLayer;   // bordo chiaro come nel render di Blender
   gl_FragColor=vec4(c,al);}`;
   const hairGroup=new THREE.Group();group.add(hairGroup);
