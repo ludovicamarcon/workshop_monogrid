@@ -170,7 +170,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
   <div class="matbar"><h2>Materiale</h2>
     <select id="mat" aria-label="Materiale">
       <option value="acciaio">Acciaio spazzolato</option><option value="corteccia">Corteccia di pioppo</option>
-      <option value="cemento">Cemento</option>
+      <option value="cemento">Cemento consumato</option>
     </select></div>
 </div>
 
@@ -538,7 +538,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   const M={
     acciaio: pbr('acciaio',{rep:[3,2],ns:1,env:1.3,ao:true,metal:1,metalMap:true}),
     corteccia: pbr('corteccia',{rep:[2,1],ns:1.3,env:1.2,ao:true}),
-    cemento: pbr('cemento',{rep:[2,1],ns:1.2,env:1.2,ao:true})
+    cemento: pbr('cemento',{rep:[2,1],ns:1.4,env:.6,ao:true})
   };
   geo.setAttribute('uv2',geo.attributes.uv);
   const mesh=new THREE.Mesh(geo,M.acciaio);
