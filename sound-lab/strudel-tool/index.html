@@ -14,7 +14,8 @@ body.light{--bg:#eceef3;--card:#ffffff;--line:#c9cdda;--tx:#1a1c25;--mut:#5d6378
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;max-width:900px;margin-inline:auto;
   padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
-#viz{position:absolute;left:0;bottom:30px;width:100%;height:22%;z-index:0;display:block;pointer-events:none}
+#viz{position:absolute;left:0;bottom:28px;width:100%;height:36%;z-index:0;display:block;pointer-events:none}
+#eqhit{position:absolute;left:0;bottom:28px;width:100%;height:36%;z-index:3;touch-action:none;cursor:crosshair}
 .stage{isolation:isolate}.stage canvas:not(#viz){position:relative;z-index:1}
 .head,.tracks,.panel{position:relative;z-index:1}
 h1{font-size:20px;margin:0 0 4px}
@@ -259,8 +260,6 @@ select{border-radius:3px;background:transparent;font-family:var(--mono);font-siz
   <p class="sect s1">Parametri</p>
   <div class="knobs" id="knobs"></div>
   <div class="beat">
-    <p class="sect s2 eqsect">Equalizzatore</p>
-    <div class="eq" id="eq"></div>
     <p class="sect s2">Beat (16 step)</p>
     <div class="grid" id="grid"></div>
     <div class="row">
@@ -357,7 +356,7 @@ const TR=[
 const toArr=s=>[...s].map(c=>c==='x');
 const st=TR.map(T=>({bpm:T.bpm,trans:0,d:{k:toArr(T.drums.k),s:toArr(T.drums.s),h:toArr(T.drums.h)}}));
 const layers={Batteria:true,Basso:true,Armonia:true,Melodia:true};
-const glob={filt:100,vol:70,tint:0,eq:[0,0,0]};   // eq: bassi, medi, alti in dB (-12 ... +12)   // tint: tinta della sfera, uguale per tutte le tracce (l'ultimo valore dato alla Tonalita)
+const glob={filt:100,vol:70,tint:0,eq:[0,0,0],eqf:[200,1000,4000]};   // eq: bassi, medi, alti in dB (-12 ... +12)   // tint: tinta della sfera, uguale per tutte le tracce (l'ultimo valore dato alla Tonalita)
 let cur=0,playing=false,step=0,nextT=0,timer=null;
 const hits={k:0,s:0,h:0,b:0,p:0,m:0};      // impulsi reali, per la sfera
 
@@ -369,7 +368,7 @@ function init(){
   out=ctx.createGain();filt=ctx.createBiquadFilter();filt.type='lowpass';filt.Q.value=.8;
   const comp=ctx.createDynamicsCompressor();
   // equalizzatore a 3 bande: bassi (scaffale basso), medi (campana), alti (scaffale alto)
-  eqN=[['lowshelf',200,.7],['peaking',1000,.8],['highshelf',4000,.7]].map(([t,f,q],i)=>{const n=ctx.createBiquadFilter();n.type=t;n.frequency.value=f;n.Q.value=q;n.gain.value=glob.eq[i];return n});
+  eqN=[['lowshelf',200,.7],['peaking',1000,.8],['highshelf',4000,.7]].map(([t,f,q],i)=>{const n=ctx.createBiquadFilter();n.type=t;n.frequency.value=glob.eqf[i];n.Q.value=q;n.gain.value=glob.eq[i];return n});
   out.connect(eqN[0]);eqN[0].connect(eqN[1]);eqN[1].connect(eqN[2]);eqN[2].connect(filt);filt.connect(comp);comp.connect(ctx.destination);
   an=ctx.createAnalyser();an.fftSize=1024;an.smoothingTimeConstant=.8;comp.connect(an);
   fd=new Uint8Array(an.frequencyBinCount);td=new Uint8Array(an.fftSize);
@@ -383,7 +382,7 @@ function init(){
 const hz=m=>440*Math.pow(2,(m-69)/12);
 function applyMix(){
   if(!ctx)return;
-  if(eqN)eqN.forEach((n,i)=>n.gain.setTargetAtTime(glob.eq[i],ctx.currentTime,.03));
+  if(eqN)eqN.forEach((n,i)=>{n.gain.setTargetAtTime(glob.eq[i],ctx.currentTime,.03);n.frequency.setTargetAtTime(glob.eqf[i],ctx.currentTime,.03)});
   filt.frequency.setTargetAtTime(250*Math.pow(16000/250,glob.filt/100),ctx.currentTime,.03);
   out.gain.setTargetAtTime(1.5*glob.vol/100,ctx.currentTime,.03);   // curva piu dolce e piu forte: a 70% e' quasi il doppio di prima, a 15% quasi 4 volte
   dly.delayTime.setTargetAtTime(60/st[cur].bpm*.75,ctx.currentTime,.05);
@@ -554,6 +553,27 @@ function sizeCv(){const d=devicePixelRatio||1,r=cv.getBoundingClientRect();cv.wi
 const stageEl=$('stage');stageEl.insertBefore(cv,stageEl.firstChild);
 new ResizeObserver(sizeCv).observe(cv);addEventListener('resize',sizeCv);sizeCv();
 function buildViz(){}
+const FMIN=30,FMAX=16000;
+const eqX=(f,w)=>Math.log(f/FMIN)/Math.log(FMAX/FMIN)*w, eqFreqAt=(x,w)=>FMIN*Math.pow(FMAX/FMIN,x/w);
+const eqY=(g,h)=>h*(.5-g/24*.8);
+function eqResp(f){   // curva disegnata: somma dei tre filtri (due shelf e una campana)
+  const l=Math.log(f),L=glob.eqf.map(Math.log);
+  return glob.eq[0]/(1+Math.exp((l-L[0])*3.2))+glob.eq[1]*Math.exp(-Math.pow(l-L[1],2)/(2*.55*.55))+glob.eq[2]/(1+Math.exp(-(l-L[2])*3.2));
+}
+let eqDrag=-1,eqHover=-1;
+const EQR=[[40,500],[250,4000],[1500,15000]];   // intervallo di frequenza di ogni maniglia
+(function(){
+  const hit=document.createElement('div');hit.id='eqhit';$('stage').appendChild(hit);
+  const pt=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
+  const nearest=px=>{let b=0,bd=9;glob.eqf.forEach((f,i)=>{const d=Math.abs(eqX(f,1)-px);if(d<bd){bd=d;b=i}});return b};
+  const move=e=>{const [px,py]=pt(e);if(eqDrag<0)return;
+    const f=eqFreqAt(Math.min(1,Math.max(0,px)),1),r=EQR[eqDrag];glob.eqf[eqDrag]=Math.min(r[1],Math.max(r[0],f));
+    glob.eq[eqDrag]=Math.round(Math.min(12,Math.max(-12,(.5-py)/.8*24))*2)/2;applyMix()};
+  hit.addEventListener('pointerdown',e=>{const [px]=pt(e);eqDrag=nearest(px);hit.setPointerCapture(e.pointerId);move(e);uiClick(1,.03)});
+  hit.addEventListener('pointermove',e=>{if(eqDrag>=0)move(e);else eqHover=nearest(pt(e)[0])});
+  hit.addEventListener('pointerup',()=>{eqDrag=-1});hit.addEventListener('pointerleave',()=>{if(eqDrag<0)eqHover=-1});
+  hit.addEventListener('dblclick',e=>{const i=nearest(pt(e)[0]);glob.eq[i]=0;glob.eqf[i]=[200,1000,4000][i];applyMix()});   // doppio clic = azzera quella maniglia
+})();
 function bass(){let s=0;for(let i=1;i<9;i++)s+=fd[i];return s/8/255}
 function frame(t){
   requestAnimationFrame(frame);
@@ -566,14 +586,28 @@ function frame(t){
   vc.globalCompositeOperation='source-over';vc.clearRect(0,0,w,h);
   const ink=light?'#1a1c25':'#fff',lw=Math.max(1,d);   // stile incisione: solo bianco (nero nel fondo chiaro), fili sottili
   vc.shadowBlur=0;vc.strokeStyle=ink;vc.lineWidth=lw;
-  const bw=w/NB;
+  const bw=w/NB,sr=(ctx?ctx.sampleRate:48000)/2;
   for(let i=0;i<NB;i++){
-    const idx=Math.floor(Math.pow(i/NB,1.5)*fd.length*.65)+1;
+    const f=FMIN*Math.pow(FMAX/FMIN,(i+.5)/NB),idx=Math.min(fd.length-1,Math.round(f/sr*fd.length));   // asse x = frequenza (scala logaritmica)
     const v=fd[idx]/255,bh=v*h*.92,x=i*bw+bw/2;
     peaks[i]=Math.max(bh,peaks[i]-h*.006);
-    vc.globalAlpha=.3+v*.6;vc.beginPath();vc.moveTo(x,h);vc.lineTo(x,h-bh);vc.stroke();            // filo verticale
-    vc.globalAlpha=.9;vc.beginPath();vc.moveTo(x-bw*.28,h-peaks[i]-2*d);vc.lineTo(x+bw*.28,h-peaks[i]-2*d);vc.stroke();   // tacca del picco
+    vc.globalAlpha=.25+v*.55;vc.beginPath();vc.moveTo(x,h);vc.lineTo(x,h-bh);vc.stroke();            // filo verticale
+    vc.globalAlpha=.8;vc.beginPath();vc.moveTo(x-bw*.28,h-peaks[i]-2*d);vc.lineTo(x+bw*.28,h-peaks[i]-2*d);vc.stroke();   // tacca del picco
   }
+  // equalizzatore: griglia dB, curva e 3 maniglie trascinabili
+  vc.font=(10*d)+'px ui-monospace,Menlo,monospace';vc.fillStyle=ink;
+  vc.globalAlpha=.18;[-12,0,12].forEach(g=>{const y=eqY(g,h);vc.beginPath();vc.setLineDash(g?[3*d,5*d]:[]);vc.moveTo(0,y);vc.lineTo(w,y);vc.stroke()});vc.setLineDash([]);
+  vc.globalAlpha=.45;[[100,'100'],[1000,'1k'],[10000,'10k']].forEach(([f,t])=>{const x=eqX(f,w);vc.fillText(t,x+3*d,11*d);vc.beginPath();vc.moveTo(x,0);vc.lineTo(x,5*d);vc.stroke()});
+  vc.fillText('+12 dB',4*d,eqY(12,h)-3*d);vc.fillText('0',4*d,eqY(0,h)-3*d);vc.fillText('-12 dB',4*d,eqY(-12,h)-3*d);
+  vc.globalAlpha=1;vc.lineWidth=1.6*d;vc.beginPath();
+  for(let x=0;x<=w;x+=3*d){const y=eqY(eqResp(eqFreqAt(x,w)),h);x?vc.lineTo(x,y):vc.moveTo(x,y)}
+  vc.stroke();vc.lineWidth=lw;
+  glob.eq.forEach((g,i)=>{
+    const x=eqX(glob.eqf[i],w),y=eqY(g,h),a=eqDrag===i,sz=(a?6:4.5)*d;
+    vc.fillStyle=light?'#ecedf1':'#000';vc.fillRect(x-sz,y-sz,sz*2,sz*2);vc.strokeRect(x-sz,y-sz,sz*2,sz*2);
+    vc.fillStyle=ink;const fr=glob.eqf[i],t=(fr>=1000?(fr/1000).toFixed(fr>=10000?0:1)+'k':Math.round(fr))+' Hz  '+(g>0?'+':'')+g.toFixed(1)+' dB';
+    if(a||eqHover===i){const tw=vc.measureText(t).width;vc.fillText(t,Math.min(w-tw-4*d,Math.max(4*d,x-tw/2)),y<h*.3?y+20*d:y-12*d)}
+  });
   vc.globalAlpha=1;
 }
 $('hide').onclick=()=>{document.body.classList.toggle('hide');$('hide').textContent=document.body.classList.contains('hide')?'Mostra pannelli':'Nascondi pannelli'};
@@ -848,22 +882,9 @@ buildTracks();buildLayers();buildViz();setFondo(false);KN.forEach(makeKnob);sele
 
 // ---------- CONFERMA: salva le impostazioni di questa sfera ----------
 const SAVE_KEY='soundlab.sfera';
-(function buildEq(){
-  const rows=[['Bassi',0],['Medi',1],['Alti',2]],box=$('eq');
-  rows.forEach(([name,i])=>{
-    const r=document.createElement('div');r.className='eqr';
-    r.innerHTML=`<label for="eq${i}">${name}</label><input type="range" id="eq${i}" min="-12" max="12" step="1" value="0" aria-label="${name}"><output id="eqv${i}">0 dB</output>`;
-    box.appendChild(r);
-    const inp=r.querySelector('input'),o=r.querySelector('output');
-    const upd=()=>{glob.eq[i]=+inp.value;o.textContent=(inp.value>0?'+':'')+inp.value+' dB';applyMix()};
-    inp.oninput=()=>{upd();uiClick(.8+.4*(+inp.value+12)/24,.03)};
-    inp.ondblclick=()=>{inp.value=0;upd()};   // doppio clic = a zero
-    inp._upd=upd;
-  });
-})();
-function setEq(a){(a||[0,0,0]).forEach((v,i)=>{const inp=$('eq'+i);inp.value=v;inp._upd()})}
+function setEq(a,f){glob.eq=(a||[0,0,0]).slice(0,3);glob.eqf=(f&&f.length===3?f:[200,1000,4000]).slice();applyMix()}   // l'equalizzatore si regola trascinando la curva nella finestra della sfera
 function stato(){return {traccia:TR[cur].name,bpm:st[cur].bpm,tonalita:st[cur].trans,filtro:glob.filt,volume:glob.vol,
-  beat:st[cur].d,strati:{...layers},visualizzatore:VZ[vz],materiale:$('mat').value,fondo:light?'chiaro':'scuro',eq:[...glob.eq],salvato:new Date().toISOString()}}
+  beat:st[cur].d,strati:{...layers},visualizzatore:VZ[vz],materiale:$('mat').value,fondo:light?'chiaro':'scuro',eq:[...glob.eq],eqf:[...glob.eqf],salvato:new Date().toISOString()}}
 $('confirm').onclick=()=>{
   const s=stato();
   try{localStorage.setItem(SAVE_KEY,JSON.stringify(s))}catch(e){$('saved').textContent='Non riesco a salvare in questo browser.';return}
@@ -874,7 +895,7 @@ $('confirm').onclick=()=>{
   if(!s)return;
   const i=TR.findIndex(T=>T.name===s.traccia);if(i<0)return;
   st[i].bpm=s.bpm;st[i].trans=s.tonalita;glob.tint=s.tonalita;st[i].d=s.beat;
-  glob.filt=s.filtro;glob.vol=s.volume;setEq(s.eq);Object.assign(layers,s.strati);
+  glob.filt=s.filtro;glob.vol=s.volume;setEq(s.eq,s.eqf);Object.assign(layers,s.strati);
   const v=VZ.indexOf(s.visualizzatore);if(v>=0)vz=v;
   if($('mat').querySelector('option[value="'+s.materiale+'"]')){$('mat').value=s.materiale;$('mat').dispatchEvent(new Event('change'))}
   setFondo(s.fondo==='chiaro');select(i);buildLayers();buildViz();
