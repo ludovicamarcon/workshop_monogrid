@@ -144,13 +144,45 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
   .fixbar{bottom:10px;right:10px}.fixbar .small{padding:8px 10px}
   #fullBtn{display:none}
 }
+
+/* ===== Stile incisione: solo bianco e grigi su nero, linee sottili e contorni netti (solo interfaccia) ===== */
+:root{--bg:#000!important;--card:#000;--line:rgba(255,255,255,.3);--tx:#fff;--mut:rgba(255,255,255,.55);--ac:#fff!important;
+  --glass:rgba(0,0,0,.55);--st:rgba(255,255,255,.04);--st2:rgba(255,255,255,.1);--fix:rgba(0,0,0,.7);--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
+body.light{--bg:#fff!important;--card:#fff;--line:rgba(0,0,0,.35);--tx:#000;--mut:rgba(0,0,0,.55);--ac:#000!important;
+  --glass:rgba(255,255,255,.6);--st:rgba(0,0,0,.04);--st2:rgba(0,0,0,.1);--fix:rgba(255,255,255,.8)}
+h1{font-weight:500;letter-spacing:.28em;text-transform:uppercase;font-size:18px}
+.sect,.knob .name,.matbar h2,.opt h2,.lbl,.knob .hint,#msg,#saved,.zones,.tr span{font-family:var(--mono)}
+.knob .val{font-family:var(--mono);font-weight:400;letter-spacing:.04em}
+.knob{color:var(--tx)}
+.knob:focus-visible svg{outline:1px dashed var(--tx);outline-offset:4px}
+.panel,.tr{border-radius:3px;border:1px solid var(--line)}
+.tr{border-width:1px;position:relative}
+.tr b{color:var(--tx);font-weight:500;letter-spacing:.12em;text-transform:uppercase;font-size:15px}
+.tr:hover{border-color:var(--tx)}
+.tr.on{border:2px solid var(--tx);box-shadow:0 0 0 3px var(--bg) inset,0 0 0 4px var(--line) inset;background:var(--st2)}
+button.big{background:transparent;color:var(--tx);border:2px solid var(--tx);border-radius:3px;font-family:var(--mono);font-weight:500;
+  letter-spacing:.2em;text-transform:uppercase;box-shadow:0 0 0 3px var(--bg),0 0 0 4px var(--line)}
+button.big:hover{background:var(--st2)}
+button.big.stop{background:var(--st2);border-style:dashed;color:var(--tx)}
+.small{border-radius:3px;font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;border-color:var(--line)}
+.small:hover{border-color:var(--tx);background:var(--st)}
+.chip{border-radius:3px;font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;border-color:var(--line)}
+.chip:hover{border-color:var(--tx);color:var(--tx)}
+.chip.on{background:var(--st2);border:2px solid var(--tx);color:var(--tx);box-shadow:0 0 0 2px var(--bg) inset,0 0 0 3px var(--line) inset}
+select{border-radius:3px;background:transparent;font-family:var(--mono);font-size:13px;border-color:var(--tx)}
+.st{border-radius:2px;border-color:var(--line);background:transparent}
+.st:nth-child(4n+1){border-color:var(--mut);background:var(--st)}
+.st.on{background:var(--tx);border-color:var(--tx)}
+.st.now{outline:1px dashed var(--tx);outline-offset:2px}
+.zones i{background:var(--tx);border-radius:0;transform:rotate(45deg);width:6px;height:6px}
+.err{color:var(--tx)!important;text-decoration:underline}
 </style>
 </head>
 <body>
 <canvas id="viz"></canvas>
 <div class="fixbar">
-  <button class="small" id="hide">👁 Nascondi pannelli</button>
-  <button class="small" id="fullBtn">⛶ Schermo intero</button>
+  <button class="small" id="hide">Nascondi pannelli</button>
+  <button class="small" id="fullBtn">Schermo intero</button>
 </div>
 
 <div class="head"><h1>Sound Lab</h1>
@@ -159,7 +191,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
 <div class="tracks" id="tracks"></div>
 
 <div class="panel bar">
-  <div class="play"><button class="big" id="play">▶ Play</button><span id="msg">Pronto: premi Play</span></div>
+  <div class="play"><button class="big" id="play">Play</button><span id="msg">Pronto: premi Play</span></div>
 </div>
 
 <div class="panel stagep">
@@ -184,8 +216,8 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
     <p class="sect s2">Beat (16 step)</p>
     <div class="grid" id="grid"></div>
     <div class="row">
-      <button class="small" id="rand">🎲 Casuale</button>
-      <button class="small" id="reset">↺ Ripristina</button>
+      <button class="small" id="rand">Casuale</button>
+      <button class="small" id="reset">Ripristina</button>
     </div>
   </div>
   <div class="opts">
@@ -314,8 +346,8 @@ function sched(){
     nextT+=60/st[cur].bpm/4;step++;
   }
 }
-function start(){init();ctx.resume();step=0;nextT=ctx.currentTime+.08;applyMix();timer=setInterval(sched,25);playing=true;$('play').textContent='■ Stop';$('play').classList.add('stop');msg('In riproduzione: '+TR[cur].name)}
-function stop(){clearInterval(timer);playing=false;$('play').textContent='▶ Play';$('play').classList.remove('stop');mark(-1);for(const k in hits)hits[k]=0;msg('Fermo')}
+function start(){init();ctx.resume();step=0;nextT=ctx.currentTime+.08;applyMix();timer=setInterval(sched,25);playing=true;$('play').textContent='Stop';$('play').classList.add('stop');msg('In riproduzione: '+TR[cur].name)}
+function stop(){clearInterval(timer);playing=false;$('play').textContent='Play';$('play').classList.remove('stop');mark(-1);for(const k in hits)hits[k]=0;msg('Fermo')}
 function msg(t){$('msg').textContent=t}
 
 // ---------- UI ----------
@@ -358,13 +390,17 @@ const KN=[
  {key:'vol',  label:'Volume',   unit:' %',  step:5, get:()=>({min:0,max:100,def:70,val:glob.vol}), set:v=>{glob.vol=v;applyMix()}}
 ];
 const knobEls={};
+const TICKS=Array.from({length:28},(_,i)=>{const a=(-135+i*270/27)*Math.PI/180,l=i%9===0?7:4,r0=46,r1=r0-l;return `<line x1="${(r0*Math.sin(a)).toFixed(1)}" y1="${(-r0*Math.cos(a)).toFixed(1)}" x2="${(r1*Math.sin(a)).toFixed(1)}" y2="${(-r1*Math.cos(a)).toFixed(1)}"/>`}).join('');
 function makeKnob(k){
   const el=document.createElement('div');el.className='knob';el.tabIndex=0;
   el.innerHTML=`<span class="name">${k.label}</span>
     <svg width="96" height="96" viewBox="-48 -48 96 96">
-      <circle r="38" fill="#0e0f14" stroke="#2a2d3b" stroke-width="3"/>
-      <path class="arc" fill="none" stroke="var(--ac)" stroke-width="4" stroke-linecap="round"/>
-      <g class="ptr"><line y1="-12" y2="-32" stroke="#e8eaf2" stroke-width="4" stroke-linecap="round"/></g>
+      <circle r="40" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="1"/>
+      <g class="ticks" stroke="currentColor" stroke-opacity=".55" stroke-width="1">${TICKS}</g>
+      <circle r="30" fill="none" stroke="currentColor" stroke-opacity=".9" stroke-width="2.5"/>
+      <circle r="23" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="1" stroke-dasharray="1.5 3"/>
+      <path class="arc" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="butt" transform="scale(.79)"/>
+      <g class="ptr"><line y1="-6" y2="-27" stroke="currentColor" stroke-width="1.5"/><circle cy="-27" r="2" fill="currentColor"/></g>
     </svg><span class="val"></span><span class="hint"></span>`;
   $('knobs').appendChild(el);knobEls[k.key]=el;
   const setVal=v=>{
@@ -479,7 +515,7 @@ function frame(t){
     vc.globalAlpha=1;
   }
 }
-$('hide').onclick=()=>{document.body.classList.toggle('hide');$('hide').textContent=document.body.classList.contains('hide')?'👁 Mostra pannelli':'👁 Nascondi pannelli'};
+$('hide').onclick=()=>{document.body.classList.toggle('hide');$('hide').textContent=document.body.classList.contains('hide')?'Mostra pannelli':'Nascondi pannelli'};
 $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 
 /* ---- sfera 3D: reagisce a ritmo, strati, filtro, tonalità. In Stop torna una sfera perfetta ---- */
