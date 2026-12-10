@@ -149,7 +149,7 @@ body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointe
 }
 
 /* zoom: slider verticale sul bordo destro della finestra della sfera */
-.zoom{position:absolute;right:10px;top:50%;transform:translateY(-50%);z-index:3;display:flex;flex-direction:column;align-items:center;gap:6px;
+.zoom{position:absolute;right:10px;top:10px;z-index:3;display:flex;flex-direction:column;align-items:center;gap:6px;
   font-family:var(--mono,ui-monospace,monospace);color:var(--tx);font-size:14px;line-height:1;user-select:none;touch-action:none;cursor:default}
 .zoom input{-webkit-appearance:none;appearance:none;writing-mode:vertical-lr;direction:rtl;width:22px;height:140px;margin:0;background:transparent;cursor:pointer}
 .zoom input::-webkit-slider-runnable-track{width:1px;background:var(--tx);opacity:.7;border-radius:0}
@@ -356,7 +356,7 @@ const TR=[
 const toArr=s=>[...s].map(c=>c==='x');
 const st=TR.map(T=>({bpm:T.bpm,trans:0,d:{k:toArr(T.drums.k),s:toArr(T.drums.s),h:toArr(T.drums.h)}}));
 const layers={Batteria:true,Basso:true,Armonia:true,Melodia:true};
-const glob={filt:100,vol:70,tint:0,eq:[0,0,0],eqf:[200,1000,4000]};   // eq: bassi, medi, alti in dB (-12 ... +12)   // tint: tinta della sfera, uguale per tutte le tracce (l'ultimo valore dato alla Tonalita)
+const glob={filt:100,vol:70,tint:0,eqn:[{t:'lowshelf',f:200,g:0,q:.7},{t:'peaking',f:1000,g:0,q:.8},{t:'highshelf',f:4000,g:0,q:.7}]};   // eqn: nodi dell'equalizzatore (tipo, frequenza Hz, guadagno dB -12...+12)   // eq: bassi, medi, alti in dB (-12 ... +12)   // tint: tinta della sfera, uguale per tutte le tracce (l'ultimo valore dato alla Tonalita)
 let cur=0,playing=false,step=0,nextT=0,timer=null;
 const hits={k:0,s:0,h:0,b:0,p:0,m:0};      // impulsi reali, per la sfera
 
@@ -368,8 +368,7 @@ function init(){
   out=ctx.createGain();filt=ctx.createBiquadFilter();filt.type='lowpass';filt.Q.value=.8;
   const comp=ctx.createDynamicsCompressor();
   // equalizzatore a 3 bande: bassi (scaffale basso), medi (campana), alti (scaffale alto)
-  eqN=[['lowshelf',200,.7],['peaking',1000,.8],['highshelf',4000,.7]].map(([t,f,q],i)=>{const n=ctx.createBiquadFilter();n.type=t;n.frequency.value=glob.eqf[i];n.Q.value=q;n.gain.value=glob.eq[i];return n});
-  out.connect(eqN[0]);eqN[0].connect(eqN[1]);eqN[1].connect(eqN[2]);eqN[2].connect(filt);filt.connect(comp);comp.connect(ctx.destination);
+  filt.connect(comp);comp.connect(ctx.destination);buildEqChain();
   an=ctx.createAnalyser();an.fftSize=1024;an.smoothingTimeConstant=.8;comp.connect(an);
   fd=new Uint8Array(an.frequencyBinCount);td=new Uint8Array(an.fftSize);
   dly=ctx.createDelay(1);const fb=ctx.createGain();fb.gain.value=.38;
@@ -380,9 +379,15 @@ function init(){
   applyMix();
 }
 const hz=m=>440*Math.pow(2,(m-69)/12);
+function buildEqChain(){   // equalizzatore a nodi: un filtro per ogni nodo, in fila tra il suono e il filtro principale
+  out.disconnect();if(eqN)eqN.forEach(n=>n.disconnect());
+  eqN=glob.eqn.map(o=>{const n=ctx.createBiquadFilter();n.type=o.t;n.frequency.value=o.f;n.Q.value=o.q;n.gain.value=o.g;return n});
+  let prev=out;eqN.forEach(n=>{prev.connect(n);prev=n});prev.connect(filt);
+}
 function applyMix(){
   if(!ctx)return;
-  if(eqN)eqN.forEach((n,i)=>{n.gain.setTargetAtTime(glob.eq[i],ctx.currentTime,.03);n.frequency.setTargetAtTime(glob.eqf[i],ctx.currentTime,.03)});
+  if(eqN&&eqN.length!==glob.eqn.length)buildEqChain();
+  else if(eqN)eqN.forEach((n,i)=>{const o=glob.eqn[i];n.gain.setTargetAtTime(o.g,ctx.currentTime,.03);n.frequency.setTargetAtTime(o.f,ctx.currentTime,.03)});
   filt.frequency.setTargetAtTime(250*Math.pow(16000/250,glob.filt/100),ctx.currentTime,.03);
   out.gain.setTargetAtTime(1.5*glob.vol/100,ctx.currentTime,.03);   // curva piu dolce e piu forte: a 70% e' quasi il doppio di prima, a 15% quasi 4 volte
   dly.delayTime.setTargetAtTime(60/st[cur].bpm*.75,ctx.currentTime,.05);
@@ -556,23 +561,40 @@ function buildViz(){}
 const FMIN=30,FMAX=16000;
 const eqX=(f,w)=>Math.log(f/FMIN)/Math.log(FMAX/FMIN)*w, eqFreqAt=(x,w)=>FMIN*Math.pow(FMAX/FMIN,x/w);
 const eqY=(g,h)=>h*(.5-g/24*.8);
-function eqResp(f){   // curva disegnata: somma dei tre filtri (due shelf e una campana)
-  const l=Math.log(f),L=glob.eqf.map(Math.log);
-  return glob.eq[0]/(1+Math.exp((l-L[0])*3.2))+glob.eq[1]*Math.exp(-Math.pow(l-L[1],2)/(2*.55*.55))+glob.eq[2]/(1+Math.exp(-(l-L[2])*3.2));
+function eqResp(f){   // curva disegnata: somma dei nodi (shelf basso, campana, shelf alto)
+  const l=Math.log(f);let r=0;
+  for(const o of glob.eqn){const L=Math.log(o.f);
+    r+=o.t==='lowshelf'?o.g/(1+Math.exp((l-L)*3.2)):o.t==='highshelf'?o.g/(1+Math.exp(-(l-L)*3.2)):o.g*Math.exp(-Math.pow(l-L,2)/(2*.5*.5));}
+  return r;
 }
-let eqDrag=-1,eqHover=-1;
-const EQR=[[40,500],[250,4000],[1500,15000]];   // intervallo di frequenza di ogni maniglia
+let eqSel=-1,eqGrab=false,eqHover=-1;
+const EQR={lowshelf:[40,500],peaking:[FMIN,FMAX],highshelf:[1500,15000]};   // intervallo di frequenza per tipo di nodo
 (function(){
   const hit=document.createElement('div');hit.id='eqhit';$('stage').appendChild(hit);
-  const pt=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
-  const nearest=px=>{let b=0,bd=9;glob.eqf.forEach((f,i)=>{const d=Math.abs(eqX(f,1)-px);if(d<bd){bd=d;b=i}});return b};
-  const move=e=>{const [px,py]=pt(e);if(eqDrag<0)return;
-    const f=eqFreqAt(Math.min(1,Math.max(0,px)),1),r=EQR[eqDrag];glob.eqf[eqDrag]=Math.min(r[1],Math.max(r[0],f));
-    glob.eq[eqDrag]=Math.round(Math.min(12,Math.max(-12,(.5-py)/.8*24))*2)/2;applyMix()};
-  hit.addEventListener('pointerdown',e=>{const [px]=pt(e);eqDrag=nearest(px);hit.setPointerCapture(e.pointerId);move(e);uiClick(1,.03)});
-  hit.addEventListener('pointermove',e=>{if(eqDrag>=0)move(e);else eqHover=nearest(pt(e)[0])});
-  hit.addEventListener('pointerup',()=>{eqDrag=-1});hit.addEventListener('pointerleave',()=>{if(eqDrag<0)eqHover=-1});
-  hit.addEventListener('dblclick',e=>{const i=nearest(pt(e)[0]);glob.eq[i]=0;glob.eqf[i]=[200,1000,4000][i];applyMix()});   // doppio clic = azzera quella maniglia
+  const rc=()=>cv.getBoundingClientRect();
+  const pt=e=>{const r=rc();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
+  const near=e=>{const r=rc(),[px,py]=pt(e);let b=-1,bd=22;   // nodo piu vicino entro 22 px
+    glob.eqn.forEach((o,i)=>{const d=Math.hypot((eqX(o.f,1)-px)*r.width,(eqY(o.g,1)-py)*r.height);if(d<bd){bd=d;b=i}});return b};
+  const setNode=(i,e)=>{const o=glob.eqn[i],[px,py]=pt(e),r=EQR[o.t];
+    o.f=Math.min(r[1],Math.max(r[0],eqFreqAt(Math.min(1,Math.max(0,px)),1)));
+    o.g=Math.round(Math.min(12,Math.max(-12,(.5-py)/.8*24))*2)/2;applyMix()};
+  let touchDrag=false;
+  addEventListener('pointermove',e=>{if(eqGrab&&eqSel>=0)setNode(eqSel,e)});   // il nodo preso segue il cursore anche senza tenere premuto
+  hit.addEventListener('pointermove',e=>{if(!eqGrab)eqHover=near(e)});
+  hit.addEventListener('pointerleave',()=>{if(!eqGrab)eqHover=-1});
+  hit.addEventListener('pointerdown',e=>{
+    if(eqGrab){eqGrab=false;uiClick(.9,.03);return}                       // secondo clic: rilascia il nodo
+    const i=near(e);
+    if(i>=0){eqSel=i;eqGrab=true;touchDrag=e.pointerType!=='mouse';uiClick(1.1,.03)}   // clic su un nodo: lo prende
+    else if(glob.eqn.length<8){                                              // clic sulla barra: nuovo nodo
+      glob.eqn.push({t:'peaking',f:1000,g:0,q:1});eqSel=glob.eqn.length-1;setNode(eqSel,e);uiClick(1.2,.03)}
+  });
+  addEventListener('pointerup',e=>{if(touchDrag&&eqGrab){eqGrab=false;touchDrag=false}});   // col dito: si trascina e si rilascia alzando il dito
+  addEventListener('keydown',e=>{
+    if((e.key==='Backspace'||e.key==='Delete')&&eqSel>=0&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')){
+      e.preventDefault();glob.eqn.splice(eqSel,1);eqSel=-1;eqGrab=false;eqHover=-1;applyMix();uiClick(.7,.03)}
+    else if(e.key==='Escape')eqGrab=false;
+  });
 })();
 function bass(){let s=0;for(let i=1;i<9;i++)s+=fd[i];return s/8/255}
 function frame(t){
@@ -602,12 +624,13 @@ function frame(t){
   vc.globalAlpha=1;vc.lineWidth=1.6*d;vc.beginPath();
   for(let x=0;x<=w;x+=3*d){const y=eqY(eqResp(eqFreqAt(x,w)),h);x?vc.lineTo(x,y):vc.moveTo(x,y)}
   vc.stroke();vc.lineWidth=lw;
-  glob.eq.forEach((g,i)=>{
-    const x=eqX(glob.eqf[i],w),y=eqY(g,h),a=eqDrag===i,sz=(a?6:4.5)*d;
-    vc.fillStyle=light?'#ecedf1':'#000';vc.fillRect(x-sz,y-sz,sz*2,sz*2);vc.strokeRect(x-sz,y-sz,sz*2,sz*2);
-    vc.fillStyle=ink;const fr=glob.eqf[i],t=(fr>=1000?(fr/1000).toFixed(fr>=10000?0:1)+'k':Math.round(fr))+' Hz  '+(g>0?'+':'')+g.toFixed(1)+' dB';
+  glob.eqn.forEach((o,i)=>{
+    const g=o.g,x=eqX(o.f,w),y=eqY(g,h),a=eqSel===i,sz=(eqGrab&&a?7:a?6:4.5)*d;
+    vc.globalAlpha=1;vc.fillStyle=a?ink:(light?'#ecedf1':'#000');vc.fillRect(x-sz,y-sz,sz*2,sz*2);vc.strokeRect(x-sz,y-sz,sz*2,sz*2);
+    vc.fillStyle=ink;const fr=o.f,t=(fr>=1000?(fr/1000).toFixed(fr>=10000?0:1)+'k':Math.round(fr))+' Hz  '+(g>0?'+':'')+g.toFixed(1)+' dB';
     if(a||eqHover===i){const tw=vc.measureText(t).width;vc.fillText(t,Math.min(w-tw-4*d,Math.max(4*d,x-tw/2)),y<h*.3?y+20*d:y-12*d)}
   });
+  vc.fillStyle=ink;vc.globalAlpha=.4;{const ht=eqGrab?'clic per rilasciare':'clic: prendi / nuovo nodo · backspace: elimina';vc.fillText(ht,w-vc.measureText(ht).width-8*d,h-4*d)}
   vc.globalAlpha=1;
 }
 $('hide').onclick=()=>{document.body.classList.toggle('hide');$('hide').textContent=document.body.classList.contains('hide')?'Mostra pannelli':'Nascondi pannelli'};
@@ -700,27 +723,6 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   meshBack.visible=false;meshBack.renderOrder=0;mesh.renderOrder=1;
   const group=new THREE.Group();group.add(meshBack);group.add(mesh);scene.add(group);
 
-  // griglia 10x10 statica (solo pavimento): non ruota con la sfera, resta ferma e da' profondita
-  const GN=26,GY=-1.7,gpos=[],gbold=[];   // pavimento esteso: le linee sfumano allontanandosi dalla sfera
-  const seg=(a,b,bold)=>{gpos.push(...a,...b);gbold.push(bold,bold)};
-  for(let i=0;i<=GN;i++){
-    const u=-GN/2+i;
-    seg([u,GY,-GN/2],[u,GY,GN/2],0);       // linee in profondita
-    seg([-GN/2,GY,u],[GN/2,GY,u],0);       // linee trasversali
-  }
-  const gg=new THREE.BufferGeometry();
-  gg.setAttribute('position',new THREE.Float32BufferAttribute(gpos,3));
-  gg.setAttribute('bold',new THREE.Float32BufferAttribute(gbold,1));
-  const gu={uCol:{value:new THREE.Color(1,1,1)},uA:{value:.5}};
-  const gridMesh=new THREE.LineSegments(gg,new THREE.ShaderMaterial({uniforms:gu,transparent:true,depthWrite:false,
-    vertexShader:'attribute float bold;varying float vB;varying vec3 vW;void main(){vB=bold;vW=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-    fragmentShader:'uniform vec3 uCol;uniform float uA;varying float vB;varying vec3 vW;void main(){float d=length(vW.xz);float f=1.0-smoothstep(2.5,11.5,d);f*=f;gl_FragColor=vec4(uCol,(uA+vB*.4)*f);}'}));
-  gridMesh.renderOrder=-1;scene.add(gridMesh);
-  // ombra morbida sotto la sfera (nera, sfumata ai bordi): scurisce le linee che ci passano sotto
-  const shc=document.createElement('canvas');shc.width=shc.height=128;const sx=shc.getContext('2d');
-  const sgr=sx.createRadialGradient(64,64,0,64,64,64);[[0,1],[.4,1],[.6,.8],[.8,.35],[.93,.08],[1,0]].forEach(([o,a])=>sgr.addColorStop(o,'rgba(0,0,0,'+a+')'));   // ombra piu scura, bordo che svanisce pianosx.fillStyle=sgr;sx.fillRect(0,0,128,128);
-  const shadow=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shc),transparent:true,depthWrite:false}));
-  shadow.rotation.x=-Math.PI/2;shadow.position.y=GY+.01;shadow.renderOrder=1;scene.add(shadow);
   // capelli: la sfera viene ridisegnata 30 volte, ogni volta un po' piu in fuori. Ogni strato mostra solo i fili
   // piu lunghi di lui, quindi i capelli sembrano veri ma costano poco. Gli strati condividono la stessa forma della sfera.
   const HAIR=44,hu={uLen:{value:.10},uDen:{value:150},uWind:{value:.4},uTime:{value:0},uCol:{value:new THREE.Color('#ff7aa8')},
@@ -829,7 +831,7 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
 
     // forza di ogni zona: passi attivi + strati + colpi reali + musica
     // equalizzatore -> forma: +12 dB = effetto x1,5, -12 dB = effetto x0,7, 0 dB = invariato
-    const eqF=i=>Math.pow(2,glob.eq[i]/22);
+    const eqB=[eqResp(100),eqResp(1000),eqResp(6000)],eqF=i=>Math.pow(2,Math.max(-12,Math.min(12,eqB[i]))/22);   // la forma segue la curva: bassi (100 Hz), medi (1 kHz), alti (6 kHz)
     const sizeBase=.72+.12*lB+.2*lb*kC;
     const sizePulse=eqF(0)*(.3*(hits.k*lb*(.5+.5*kC)+hits.b*lB*.8)+au.bass*.25);
     const waveK=eqF(1)*((.2*lb*sC+.28*lA)*.7+.5*(hits.s*lb+hits.p*lA*.7)+au.mid*.8*(lb+lA>0?1:0));
@@ -856,9 +858,6 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
     }
     pos.needsUpdate=true;geo.computeVertexNormals();
     camera.position.z+=(baseZ/zoomV-camera.position.z)*Math.min(1,dt*10);
-    camera.position.y=camera.position.z*.3;camera.lookAt(0,-.5,0);   // punto di vista fisso, leggermente dall'alto: si vede il pavimento
-    shadow.scale.setScalar(5.6*rBase*(.9+.2*amt));   // l'ombra segue la dimensione della sfera
-    gu.uCol.value.setScalar(light?0:1);gu.uA.value=light?.4:.5;
     group.rotation.y=spin+yaw;group.rotation.x=.25+pitch;
 
     // materiale: Tonalità = tinta, Filtro = lucidità, Volume = luce
@@ -882,9 +881,12 @@ buildTracks();buildLayers();buildViz();setFondo(false);KN.forEach(makeKnob);sele
 
 // ---------- CONFERMA: salva le impostazioni di questa sfera ----------
 const SAVE_KEY='soundlab.sfera';
-function setEq(a,f){glob.eq=(a||[0,0,0]).slice(0,3);glob.eqf=(f&&f.length===3?f:[200,1000,4000]).slice();applyMix()}   // l'equalizzatore si regola trascinando la curva nella finestra della sfera
+function setEq(a,f){   // a: nodi nuovi ({t,f,g,q}) oppure vecchio formato (3 guadagni + 3 frequenze)
+  const T=['lowshelf','peaking','highshelf'],Q=[.7,.8,.7],F=[200,1000,4000];
+  glob.eqn=Array.isArray(a)&&a.length&&typeof a[0]==='object'?a.map(o=>({...o})):T.map((t,i)=>({t,f:(f&&f[i])||F[i],g:(a&&+a[i])||0,q:Q[i]}));
+  eqSel=-1;eqGrab=false;if(ctx)buildEqChain();applyMix()}
 function stato(){return {traccia:TR[cur].name,bpm:st[cur].bpm,tonalita:st[cur].trans,filtro:glob.filt,volume:glob.vol,
-  beat:st[cur].d,strati:{...layers},visualizzatore:VZ[vz],materiale:$('mat').value,fondo:light?'chiaro':'scuro',eq:[...glob.eq],eqf:[...glob.eqf],salvato:new Date().toISOString()}}
+  beat:st[cur].d,strati:{...layers},visualizzatore:VZ[vz],materiale:$('mat').value,fondo:light?'chiaro':'scuro',eq:glob.eqn.map(o=>({...o})),salvato:new Date().toISOString()}}
 $('confirm').onclick=()=>{
   const s=stato();
   try{localStorage.setItem(SAVE_KEY,JSON.stringify(s))}catch(e){$('saved').textContent='Non riesco a salvare in questo browser.';return}
@@ -895,7 +897,7 @@ $('confirm').onclick=()=>{
   if(!s)return;
   const i=TR.findIndex(T=>T.name===s.traccia);if(i<0)return;
   st[i].bpm=s.bpm;st[i].trans=s.tonalita;glob.tint=s.tonalita;st[i].d=s.beat;
-  glob.filt=s.filtro;glob.vol=s.volume;setEq(s.eq,s.eqf);Object.assign(layers,s.strati);
+  glob.filt=s.filtro;glob.vol=s.volume;setEq(s.eq);Object.assign(layers,s.strati);
   const v=VZ.indexOf(s.visualizzatore);if(v>=0)vz=v;
   if($('mat').querySelector('option[value="'+s.materiale+'"]')){$('mat').value=s.materiale;$('mat').dispatchEvent(new Event('change'))}
   setFondo(s.fondo==='chiaro');select(i);buildLayers();buildViz();
