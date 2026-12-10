@@ -696,15 +696,13 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   meshBack.visible=false;meshBack.renderOrder=0;mesh.renderOrder=1;
   const group=new THREE.Group();group.add(meshBack);group.add(mesh);scene.add(group);
 
-  // griglia 10x10 statica (pavimento + parete di fondo): non ruota con la sfera, resta ferma e da' profondita
+  // griglia 10x10 statica (solo pavimento): non ruota con la sfera, resta ferma e da' profondita
   const GN=10,GY=-1.9,GZ=-5.5,gpos=[],gbold=[];
   const seg=(a,b,bold)=>{gpos.push(...a,...b);gbold.push(bold,bold)};
   for(let i=0;i<=GN;i++){
     const u=-GN/2+i,b=(i===0||i===GN)?1:0;
     seg([u,GY,-GN/2+GZ+GN/2],[u,GY,GN/2+GZ+GN/2],b);              // pavimento: linee in profondita
     seg([-GN/2,GY,u+GZ+GN/2],[GN/2,GY,u+GZ+GN/2],b);              // pavimento: linee trasversali
-    seg([u,GY,GZ],[u,GY+GN,GZ],b);                                   // parete: verticali
-    seg([-GN/2,GY+i,GZ],[GN/2,GY+i,GZ],b);                           // parete: orizzontali
   }
   const gg=new THREE.BufferGeometry();
   gg.setAttribute('position',new THREE.Float32BufferAttribute(gpos,3));
