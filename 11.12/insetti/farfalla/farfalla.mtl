@@ -1,0 +1,8 @@
+# materiale unico bianco
+newmtl bianco
+Kd 1 1 1
+Ka 0 0 0
+Ks 0.5 0.5 0.5
+Ns 40
+d 1
+illum 2

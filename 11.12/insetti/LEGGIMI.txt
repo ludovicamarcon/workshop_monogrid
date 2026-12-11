@@ -1,0 +1,26 @@
+MASCOTTE INSETTI - ape, farfalla, coccinella, libellula
+==========================================================
+
+Per ogni insetto ci sono tre file:
+
+1) <insetto>-fronte.svg
+   Disegno a linee bianche (vettoriale) dell'insetto visto da davanti, come una tavola di anatomia.
+   Lo sfondo e' trasparente e le linee sono bianche: aprilo in un browser su uno sfondo scuro
+   (su sfondo bianco non si vede nulla). Le parti dietro non si vedono attraverso quelle davanti.
+   Si puo' modificare in Illustrator, Inkscape o Figma.
+
+2) <insetto>.obj  (+ <insetto>.mtl, materiale bianco)
+   Modello 3D con le parti in gruppi con nome (testa, torace, addome, zampe, antenne, ali...).
+   Si apre con Blender (File > Importa > Wavefront OBJ) o con qualsiasi programma 3D.
+   Asse Y verso l'alto, l'insetto guarda verso +Z, centrato sull'origine, ali aperte.
+
+3) <insetto>-fluttua.mp4
+   Video 1080x1080, 24 fotogrammi al secondo, 12 secondi in loop perfetto. L'insetto non ruota:
+   resta in vista di tre quarti, fluttua e batte le ali. Ha l'aspetto esatto della pagina web
+   (bianco su nero, ali traslucide, riflessi, peli).
+
+4) <insetto>-rotazione.mp4
+   Stesso aspetto, ma l'insetto compie un giro completo di 360 gradi in 12 secondi, in loop perfetto.
+
+NOTA SULLO SFONDO: i video MP4 non supportano la trasparenza, quindi lo sfondo e' nero pieno.
+Se serve uno sfondo trasparente con bordi morbidi si puo' chiedere un WebM o un APNG con canale alfa.
