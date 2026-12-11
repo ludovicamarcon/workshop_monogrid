@@ -10,6 +10,8 @@ import Laboratorio from './Laboratorio.vue'
 import { loadGarden } from './garden.js'
 import { useRoom } from './useRoom.js'
 import { INSECT0, insectDesc } from './insects3d/catalogo.js'
+import { TRACCE } from './sound.js'
+import { OGGETTI_PROVA } from './oggettiProva.js'
 
 const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 function newCode() {
@@ -39,12 +41,18 @@ const ctrl = { x: 0, y: 0, z: 0, t: 0 }
 // punto usmaradio nel giardino splat: parte da public/splat/scene.json, si sposta dal pannello (t)
 const usma = reactive({ x: 0, y: 0, z: 0, r: 3.5 })
 const near = ref(null)
+const splat = ref(null)
 const toast = ref('')
 let toastTimer = 0
 function onMessage(m) {
   if (m.type === 'reset' || (m.type === 'error' && m.code === 'ended')) restart()
   if (m.type === 'input') { ctrl.x = Number(m.x) || 0; ctrl.y = Number(m.y) || 0; ctrl.z = Number(m.z) || 0; ctrl.t = performance.now() }
   if (m.type === 'interact') interact()
+  if (m.type === 'deposit') { // il dispositivo vuole depositare l'oggetto: il totem dice dove si trova l'insetto, il Worker fa il resto
+    const pos = splat.value && splat.value.deposito()
+    if (pos) send({ type: 'deposit', pos })
+  }
+  if (m.type === 'deposited' && m.ok) splat.value && splat.value.refresh() // l'oggetto compare subito nel giardino
 }
 
 function restart() {
@@ -103,6 +111,7 @@ function interact() {
   const p = near.value
   if (!p || scene.value !== 'giardino' || !done.value) return
   if (p.tipo === 'laboratorio') { send({ type: 'scene', scene: 'laboratorio' }); return }
+  if (p.tipo === 'oggetto' || p.tipo === 'ascolto') { splat.value && splat.value.toggle(); return } // il secondo clic ferma l'ascolto
   toast.value = p.nome
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => { toast.value = '' }, 2500)
@@ -122,12 +131,55 @@ watch(() => guide.value.stato, () => sendGuida())
 const guidaTimer = setInterval(() => sendGuida(), 1000)
 watch(scene, (n, o) => { if (o === 'laboratorio' && n === 'giardino') { resetKey.value++; guide.value = guideStart() } })
 
+// ---- ascolto degli oggetti del giardino: un iframe nascosto con il motore audio del Sound Lab (?ponte=ascolto) suona la melodia salvata ----
+const ascoltando = ref(null) // oggetto in ascolto (dall'archivio)
+const ascoltoMontato = ref(false) // l'iframe si crea solo al primo ascolto
+const ascoltoFrame = ref(null)
+let ascoltoReady = false, ascoltoPending = null
+const postAscolto = m => { const w = ascoltoFrame.value && ascoltoFrame.value.contentWindow; if (w) w.postMessage({ sl: 1, ...m }, location.origin) }
+const beatDa = b => (typeof b === 'string' && b.length === 48 ? { k: [...b.slice(0, 16)].map(c => c === '1'), s: [...b.slice(16, 32)].map(c => c === '1'), h: [...b.slice(32)].map(c => c === '1') } : null)
+function onAscolta(o) {
+  ascoltando.value = o
+  if (!o) { ascoltoPending = null; if (ascoltoReady) postAscolto({ t: 'stop' }); return }
+  const msg = { t: 'ascolta', s: { traccia: (TRACCE[o.traccia] || TRACCE[0]).name, bpm: o.bpm, tonalita: o.tonalita, eq: o.eq, beat: beatDa(o.beat) } }
+  if (!ascoltoMontato.value) { ascoltoMontato.value = true; ascoltoPending = msg; return }
+  if (!ascoltoReady) { ascoltoPending = msg; return }
+  postAscolto(msg)
+}
+function onAscoltoMsg(e) {
+  if (!ascoltoFrame.value || e.source !== ascoltoFrame.value.contentWindow || e.origin !== location.origin) return
+  if (e.data && e.data.sl === 1 && e.data.t === 'livelli') { splat.value && splat.value.livelli(e.data); return }
+  if (e.data && e.data.sl === 1 && e.data.t === 'ready') {
+    ascoltoReady = true
+    postAscolto({ t: 'master', v: params.volume / 100 })
+    if (ascoltoPending) { postAscolto(ascoltoPending); ascoltoPending = null }
+  }
+}
+const ascoltoGesto = () => { if (ascoltoReady) postAscolto({ t: 'gesture' }) }
+watch(inGarden, g => { if (!g) { ascoltoPending = null; splat.value && splat.value.stop() } })
+
+// ---- archivio di prova (solo in locale o con ?debug) ----
+const chiaveAdmin = () => (isLocal ? 'dev' : window.prompt('Chiave amministratore') || '')
+async function seminaProva() {
+  const k = chiaveAdmin()
+  if (!k) return
+  for (const o of OGGETTI_PROVA) await fetch('/api/oggetti?chiave=' + encodeURIComponent(k), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) })
+  splat.value && splat.value.refresh()
+}
+async function svuotaArchivio() {
+  const k = chiaveAdmin()
+  if (!k) return
+  await fetch('/api/oggetti?chiave=' + encodeURIComponent(k), { method: 'DELETE' })
+  splat.value && splat.value.refresh()
+}
+
 // ---- pannello Tweakpane (tasto "t") ----
-const params = reactive({ speed: 1, size: 1, bg: '#0a0a0a', walk: 3, splatSpeed: 4, startH: 5, camDist: 3.4, guideScale: 2.5, guideFlap: 1, waitD: 6, guideSpeed: 2.5, guideH: 1.2, volume: 100 })
+const params = reactive({ speed: 1, size: 1, bg: '#0a0a0a', walk: 3, splatSpeed: 4, startH: 9, camDist: 3.4, guideScale: 2.5, guideFlap: 1, waitD: 6, guideSpeed: 2.5, guideH: 1.2, volume: 100 })
 try { // dei valori salvati si tengono solo quelli ancora in uso
   const saved = JSON.parse(localStorage.getItem('totem-params-v2') || '{}')
   for (const k of Object.keys(params)) if (typeof saved[k] === typeof params[k]) params[k] = saved[k]
 } catch {}
+watch(() => params.volume, v => { if (ascoltoReady) postAscolto({ t: 'master', v: v / 100 }) })
 const lum = c => { const n = parseInt(c.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 }
 const dark = computed(() => /^#[0-9a-f]{6}$/i.test(params.bg) && lum(params.bg) < 0.5)
 let pane
@@ -157,16 +209,23 @@ onMounted(() => {
   g.addBinding(params, 'guideFlap', { label: 'battito ali guida', min: 0.2, max: 2.5, step: 0.05 })
   const l = pane.addFolder({ title: 'Laboratorio' })
   l.addBinding(params, 'volume', { label: 'volume master', min: 0, max: 100, step: 1 })
+  if (isLocal || debug) {
+    const a = pane.addFolder({ title: 'Archivio' })
+    a.addButton({ title: `Semina ${OGGETTI_PROVA.length} oggetti di prova` }).on('click', seminaProva)
+    a.addButton({ title: 'Svuota archivio' }).on('click', svuotaArchivio)
+  }
   pane.on('change', () => localStorage.setItem('totem-params-v2', JSON.stringify(params)))
   pane.hidden = true
   window.addEventListener('keydown', onKey)
+  window.addEventListener('message', onAscoltoMsg)
+  for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, ascoltoGesto, true)
 })
 function onKey(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return
   if (e.key === 't' || e.key === 'T') pane.hidden = !pane.hidden
   if (e.key === 'n' || e.key === 'N') endSession()
 }
-onBeforeUnmount(() => { clearInterval(audioTimer); clearInterval(nearTimer); clearInterval(guidaTimer); clearTimeout(toastTimer); window.removeEventListener('keydown', onKey); pane && pane.dispose() })
+onBeforeUnmount(() => { clearInterval(audioTimer); clearInterval(nearTimer); clearInterval(guidaTimer); clearTimeout(toastTimer); window.removeEventListener('keydown', onKey); window.removeEventListener('message', onAscoltoMsg); for (const ev of ['pointerdown', 'keydown', 'touchend']) window.removeEventListener(ev, ascoltoGesto, true); pane && pane.dispose() })
 </script>
 
 <template>
@@ -196,7 +255,7 @@ onBeforeUnmount(() => { clearInterval(audioTimer); clearInterval(nearTimer); cle
 
     <!-- 3. giardino 3D -->
     <section v-if="joined && everDone" v-show="inGarden" class="garden">
-      <SplatGarden3D v-if="isSplat" :ids="ins.ids" :g="ins.g" :name="name" :ctrl="ctrl" :active="inGarden"
+      <SplatGarden3D v-if="isSplat" ref="splat" @ascolta="onAscolta" :ids="ins.ids" :g="ins.g" :name="name" :ctrl="ctrl" :active="inGarden"
                      :reset-key="resetKey" :usma="usma" @near="onNear" @status="guide = $event" @usma-default="d => { Object.assign(usma, d); pane && pane.refresh() }"
                      :params="{ speed: params.splatSpeed, camDist: params.camDist, startH: params.startH }" @failed="splatFailed" />
       <Garden3D v-else :ids="ins.ids" :g="ins.g" :name="name" :ctrl="ctrl" :active="inGarden"
@@ -206,10 +265,13 @@ onBeforeUnmount(() => { clearInterval(audioTimer); clearInterval(nearTimer); cle
       <p class="route" :class="{ here: guide.stato === 'arrivata' || near?.tipo === 'laboratorio' }">{{ guideTxt }}</p>
       <p v-if="peers.console === 0 && inGarden" class="reco gr">Dispositivo scollegato. In attesa che si ricolleghi…</p>
       <div v-if="toast" class="toast">{{ toast }}</div>
+      <div v-else-if="ascoltando" class="toast">di {{ ascoltando.username }}</div>
+      <!-- motore audio del Sound Lab, nascosto: suona la melodia dell'oggetto scelto -->
+      <iframe v-if="ascoltoMontato" ref="ascoltoFrame" class="ascolto" src="/lab/index.html?ponte=ascolto" allow="autoplay" title="Ascolto" tabindex="-1" aria-hidden="true" />
     </section>
 
     <!-- 4. laboratorio: visualizzatore + musica -->
-    <Laboratorio v-if="inLab" :lab="lab" :name="name" :master="params.volume / 100" :peers="peers" @audio="onAudio" />
+    <Laboratorio v-if="inLab" :lab="lab" :name="name" :master="params.volume / 100" :peers="peers" @audio="onAudio" @forma="f => send({ type: 'lab:forma', f })" />
 
     <button class="end" type="button" @click="endSession">Termina sessione</button>
   </main>
@@ -232,6 +294,7 @@ h1{margin:0;font:700 clamp(24px,4.4vh,52px)/1.1 'Helvetica Neue',HelveticaNeue,H
 .caption{position:absolute;left:0;right:0;bottom:4vh;text-align:center}
 .user{margin:0;font:700 clamp(32px,8vh,96px)/1.05 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;letter-spacing:-.03em}
 .garden{position:absolute;inset:0}
+.ascolto{position:absolute;left:0;top:0;width:320px;height:240px;border:0;opacity:0;pointer-events:none;z-index:-1}
 .reco.gr{z-index:3;background:rgba(255,255,255,.8);padding:.3em .8em;border-radius:999px;color:#111}
 .route{position:absolute;left:50%;top:2.5vh;transform:translateX(-50%);margin:0;padding:.3em 1em;border-radius:999px;background:rgba(17,17,17,.72);color:#fff;font:500 clamp(12px,1.9vh,20px) 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
 .route.here{background:#ffb800;color:#111;font-weight:700}

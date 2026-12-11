@@ -10,7 +10,7 @@ const props = defineProps({
   master: { type: Number, default: 1 }, // volume master 0-1 (pannello Tweakpane)
   peers: { type: Object, default: () => ({ console: 1 }) },
 })
-const emit = defineEmits(['audio'])
+const emit = defineEmits(['audio', 'forma'])
 
 const frame = ref(null)
 const win = () => frame.value && frame.value.contentWindow
@@ -30,10 +30,13 @@ function onMsg(e) {
   if (!m || m.sl !== 1) return
   if (m.t === 'ready') { ready = true; last = ''; post({ t: 'master', v: props.master }); pushState() }
   else if (m.t === 'audio') emit('audio', m.on === true)
+  else if (m.t === 'forma') { if (typeof m.f === 'string') emit('forma', m.f) } // la sfera congelata al momento della conferma
 }
 // il browser permette l'audio solo dopo un gesto: se il totem non e' aperto con avvia-totem.command, il primo tocco o tasto lo fa partire
 const gesture = () => post({ t: 'gesture' })
 watch(() => props.lab.s, pushState)
+// oggetto confermato: si chiede al Sound Lab un'istantanea della forma della sfera, che il Worker salva con l'oggetto
+watch(() => props.lab.conf, c => { if (c) post({ t: 'cattura' }) })
 watch(() => props.master, v => post({ t: 'master', v }))
 onMounted(() => {
   window.addEventListener('message', onMsg)

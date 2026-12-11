@@ -265,7 +265,7 @@ body.ponte.telecomando .tr{min-height:calc(44*var(--u));padding:calc(4*var(--u))
 body.ponte.telecomando .tr b{font-size:calc(14*var(--u))}
 body.ponte.telecomando .tr span{display:none}
 body.ponte.telecomando .panel.bar{padding:0;border:0;background:none;margin:0;position:static;box-shadow:none;backdrop-filter:none;justify-self:stretch}
-body.ponte.telecomando .play{display:block}
+body.ponte.telecomando .play{display:none}
 body.ponte.telecomando #msg{display:none}
 body.ponte.telecomando button.big{min-height:calc(42*var(--u));min-width:0;width:100%;padding:0;font-size:calc(14*var(--u))}
 body.ponte.telecomando #knobs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(4*var(--u));margin:0}
@@ -372,7 +372,9 @@ function loadTap(){
   if(tapBuf||tapLoading||!uiCtx)return;tapLoading=true;
   fetch('sfx/tap.mp3').then(r=>r.arrayBuffer()).then(b=>uiCtx.decodeAudioData(b)).then(d=>{tapBuf=d}).catch(()=>{tapLoading=false});
 }
+const MUTO=new URLSearchParams(location.search).has('ponte');   // nel progetto (ponte) l'interfaccia e' muta: l'unico suono e' la musica, e la suona il totem
 function unlockUi(){   // iPhone: l'audio parte solo dopo un vero tocco (non basta pointerdown) e deve ignorare il tasto silenzioso
+  if(MUTO)return;
   try{
     if(navigator.audioSession)navigator.audioSession.type='playback';
     uiCtx=uiCtx||new (window.AudioContext||window.webkitAudioContext)();
@@ -382,6 +384,7 @@ function unlockUi(){   // iPhone: l'audio parte solo dopo un vero tocco (non bas
 }
 ['touchend','click'].forEach(ev=>document.addEventListener(ev,()=>{if(!uiCtx||uiCtx.state!=='running')unlockUi()},true));
 function uiClick(pitch=1,vol=.05){
+  if(MUTO)return;
   try{
     uiCtx=uiCtx||new (window.AudioContext||window.webkitAudioContext)();
     if(uiCtx.state!=='running')uiCtx.resume();
@@ -780,6 +783,7 @@ $('fullBtn').onclick=()=>document.fullscreenElement?document.exitFullscreen():do
   const pos=geo.attributes.position,N=pos.count;
   const base=new Float32Array(N*3),zy=new Float32Array(N),ang=new Float32Array(N),lat=new Float32Array(N);
   const spN=new Float32Array(N),spH=new Float32Array(N),spK=new Int16Array(N);
+  const rad=new Float32Array(N);   // raggio di ogni vertice nell'ultimo frame (serve a congelare la forma alla CONFERMA)
   const sm=(a,b,x)=>{x=Math.min(1,Math.max(0,(x-a)/(b-a)));return x*x*(3-2*x)};
   const SPIKES=36,pts=[],c0=Math.cos(.46);       // spine distribuite in modo uniforme (punti di Fibonacci)
   for(let k=0;k<SPIKES;k++){
@@ -974,7 +978,7 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
       let r=rBase+amt*bm[i]*sizePulse*.8+amt*wBot*bm[i]*(hits.k*lb*.25+au.bass*.3);
       const kk=spK[i];r+=amt*(spikeL*1.25*(.45+.55*gs[kk])*(.35+1.4*spec[kk])+.2*eqF(2)*spec[kk])*spH[i]*Math.pow(spN[i],expo);
       {const ph=T*(1+bpm/60);r+=amt*wMid*waveK*.5*((1-wm)*Math.sin(th*4+la*3+ph)+wm*Math.sin(th*6-la*2+ph*.7));}   // due modi d'onda che si fondono piano: la forma delle onde evolve
-      pos.setXYZ(i,base[i*3]*r,base[i*3+1]*r,base[i*3+2]*r);
+      rad[i]=r;pos.setXYZ(i,base[i*3]*r,base[i*3+1]*r,base[i*3+2]*r);
     }
     pos.needsUpdate=true;geo.computeVertexNormals();
     camera.position.z+=(baseZ/zoomV-camera.position.z)*Math.min(1,dt*10);
@@ -993,6 +997,23 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
     renderer.render(scene,camera);
   }
   requestAnimationFrame(frameSphere);
+
+  // CONFERMA -> forma congelata: un frame della sfera, come 512 raggi (uno per ogni punto di un reticolo di Fibonacci, 1 byte ciascuno,
+  // 0-255 = raggio 0,2-3,4) in base64. Stesso formato e stesso reticolo di src/forma.js. Ritorna null se la sfera e' ferma (a riposo).
+  const FN=512,FRMIN=.2,FRMAX=3.4,FL=new Float32Array(FN*3);
+  for(let k=0;k<FN;k++){const y=1-2*(k+.5)/FN,rr=Math.sqrt(1-y*y),a=k*2.399963;FL[k*3]=Math.cos(a)*rr;FL[k*3+1]=y;FL[k*3+2]=Math.sin(a)*rr}
+  window.catturaForma=function(){
+    if(amt<.5)return null;
+    const cc=Math.cos(.085),out=new Uint8Array(FN);
+    for(let j=0;j<FN;j++){
+      const x=FL[j*3],y=FL[j*3+1],z=FL[j*3+2];let m=0,best=-2,br=0;
+      for(let i=0;i<N;i++){const d=base[i*3]*x+base[i*3+1]*y+base[i*3+2]*z;if(d>cc&&rad[i]>m)m=rad[i];if(d>best){best=d;br=rad[i]}}   // il massimo nel cono: le punte delle spine non si perdono
+      if(!m)m=br;
+      out[j]=Math.max(0,Math.min(255,Math.round((m-FRMIN)/(FRMAX-FRMIN)*255)));
+    }
+    let s='';for(let j=0;j<FN;j++)s+=String.fromCharCode(out[j]);
+    return btoa(s);
+  };
 })();
 
 function setFondo(l){light=l;document.body.classList.toggle('light',l);vc.clearRect(0,0,cv.width,cv.height);
@@ -1010,6 +1031,7 @@ function stato(){return {traccia:TR[cur].name,bpm:st[cur].bpm,tonalita:st[cur].t
   beat:st[cur].d,strati:{...layers},visualizzatore:VZ[vz],materiale:$('mat').value,fondo:light?'chiaro':'scuro',eq:glob.eqn.map(o=>({...o})),salvato:new Date().toISOString()}}
 $('confirm').onclick=()=>{
   const s=stato();
+  if(window.catturaForma)s.forma=window.catturaForma();   // forma congelata della sfera in questo momento (null se e' ferma)
   try{localStorage.setItem(SAVE_KEY,JSON.stringify(s))}catch(e){$('saved').textContent='Non riesco a salvare in questo browser.';return}
   $('saved').textContent='✓ Sfera salvata: '+s.traccia+' · '+s.bpm+' BPM · '+s.tonalita+' st · filtro '+s.filtro+'% · volume '+s.volume+'% · '+$('mat').selectedOptions[0].textContent;
 };
@@ -1032,8 +1054,8 @@ $('confirm').onclick=()=>{
    La pagina madre inoltra tutto alla stanza (Worker). Senza ?ponte il tool resta quello di prima. */
 (function(){
   const mode=new URLSearchParams(location.search).get('ponte');
-  if(mode!=='schermo'&&mode!=='telecomando')return;
-  const isScr=mode==='schermo';
+  if(mode!=='schermo'&&mode!=='telecomando'&&mode!=='ascolto')return;
+  const isScr=mode!=='telecomando';   // 'ascolto' = iframe nascosto del giardino: suona la melodia di un oggetto depositato
   const post=m=>parent.postMessage(Object.assign({sl:1},m),location.origin);
   document.body.classList.add('ponte',isScr?'schermo':'telecomando');
   $('bgs').parentElement.style.display='none';   // niente fondo chiaro: tutto resta nero
@@ -1058,12 +1080,42 @@ $('confirm').onclick=()=>{
     setInterval(()=>{if(ctx&&ctx.state!=='running')ctx.resume().then(rep,()=>{});rep()},1500);
     addEventListener('message',e=>{
       if(e.source!==parent||e.origin!==location.origin)return;const m=e.data;if(!m||m.sl!==1)return;
-      if(m.t==='s'&&m.s){applyState(m.s);wantPlay=!!m.s.play;syncPlay()}
+      if(m.t==='s'&&m.s){
+        if(playing&&m.s.traccia!==TR[cur].name)stop();   // cambio di canzone: la nuova riparte subito dall'inizio (syncPlay la avvia)
+        applyState(m.s);wantPlay=!!m.s.play;syncPlay()}
+      else if(m.t==='ascolta'&&m.s){   // oggetto del giardino: traccia + BPM + EQ (+ tonalita e beat) salvati da chi l'ha depositato
+        const i=TR.findIndex(T=>T.name===m.s.traccia);if(i>=0){
+          const T=TR[i],b=m.s.beat||{k:toArr(T.drums.k),s:toArr(T.drums.s),h:toArr(T.drums.h)};
+          if(playing)stop();
+          applyState({traccia:T.name,bpm:m.s.bpm,tonalita:m.s.tonalita||0,beat:b,filtro:100,strati:{Batteria:true,Basso:true,Armonia:true,Melodia:true},materiale:$('mat').value,eq:m.s.eq||[],zoom:+$('zoom').value});
+          unlock();wantPlay=true;syncPlay()}}
+      else if(m.t==='stop'){wantPlay=false;syncPlay()}
+      else if(m.t==='cattura'){post({t:'forma',f:window.catturaForma?window.catturaForma():null})}   // CONFERMA sul dispositivo: il totem chiede la forma della sfera in questo momento
       else if(m.t==='gesture')unlock();
       else if(m.t==='master'){masterV=Math.max(0,Math.min(1,+m.v));if(!(masterV>=0))masterV=1;if(master)master.gain.setTargetAtTime(masterV,ctx.currentTime,.03)}
       else if(m.t==='ask'){lastAudio=null;rep()}
     });
     rep();
+    // livelli per il totem: ~30 volte al secondo, solo mentre suona (la sfera del giardino reagisce alla musica)
+    if(mode==='ascolto'){
+      const lf=new Uint8Array(512);let bat=0,tL=performance.now(),mandato=false;
+      setInterval(()=>{
+        if(!playing||!an){if(mandato){mandato=false;bat=0}return}
+        const now=performance.now(),dt=Math.min(.1,(now-tL)/1000);tL=now;
+        if(lf.length!==an.frequencyBinCount)return;
+        an.getByteFrequencyData(lf);
+        const sr=ctx.sampleRate,n=lf.length,bin=h=>Math.min(n-1,Math.round(h/sr*2*n));
+        const avg=(h0,h1)=>{let s=0,c=0;for(let i=bin(h0);i<=bin(h1);i++){s+=lf[i];c++}return c?s/c/255:0};
+        const bassi=avg(40,200),medi=avg(400,2500),acuti=avg(4000,12000),volume=avg(40,12000);
+        // battito: impulso a ogni colpo di cassa/basso/rullante (lo stesso che muove la sfera del lab), che poi decade
+        const raw=Math.max(hits.k,hits.b,hits.s*.7);
+        bat=Math.max(raw,bat*Math.exp(-dt*9));
+        const eqf=f=>Math.pow(2,Math.max(-12,Math.min(12,eqResp(f)))/22);   // peso di bassi/medi/alti scelto con l'equalizzatore
+        mandato=true;
+        post({t:'livelli',bassi:bassi,medi:medi,acuti:acuti,volume:Math.min(1,volume*2.2),battito:bat,
+          bpm:st[cur].bpm,traccia:TR[cur].name,tono:st[cur].trans,eq:[eqf(100),eqf(1000),eqf(6000)]});
+      },33);
+    }
   }else{
     // dispositivo: tre colonne in orizzontale senza scorrimento
     const q=s=>document.querySelector(s),L=document.createElement('div'),R=document.createElement('div');
@@ -1076,8 +1128,7 @@ $('confirm').onclick=()=>{
     knobEls.vol.style.display='none';   // niente Volume sul dispositivo
     $('layers').parentElement.style.display='none';   // niente strati sul dispositivo: restano tutti accesi, il suono e' completo
     const setPlay=v=>{rPlay=v;$('play').textContent=v?'Stop':'Play';$('play').classList.toggle('stop',v)};
-    $('play').onclick=()=>setPlay(!rPlay);   // Play e Stop comandano il totem
-    $('tracks').addEventListener('click',e=>{if(e.target.closest('.tr')&&!rPlay)setPlay(true)});   // scegliere una traccia la fa partire
+    setPlay(true);   // la musica parte da sola e suona in loop sul totem: niente Play/Stop sul dispositivo
     $('backBtn').onclick=()=>post({t:'back'});
     $('confirm').onclick=()=>{const s=cur();post({t:'confirm',s})};
     const cur=()=>{const s=stato();delete s.salvato;s.play=rPlay;s.zoom=+$('zoom').value;return s};
@@ -1085,8 +1136,8 @@ $('confirm').onclick=()=>{
     addEventListener('message',e=>{
       if(e.source!==parent||e.origin!==location.origin)return;const m=e.data;if(!m||m.sl!==1)return;
       if(m.t==='restore'){   // stato salvato nella stanza (o niente): parte da qui e non rimanda niente finche' non cambia qualcosa
-        if(m.s&&applyState(m.s))setPlay(!!m.s.play);
-        lastSent=JSON.stringify(cur());synced=true;
+        if(m.s)applyState(m.s);
+        setPlay(true);lastSent='';synced=true;   // musica sempre accesa: il primo stato (con play) parte subito verso il totem
       }else if(m.t==='audio')$('audioWarn').hidden=m.on!==false;
     });
   }

@@ -20,10 +20,18 @@ const near = ref(null) // punto di interesse vicino all'utente, o la porta del l
 function onMessage(m) {
   if (m.type === 'near') near.value = m.near
   if (m.type === 'audio') audioOn.value = m.on === true
+  if (m.type === 'deposited') {
+    attesa.value = false
+    if (m.ok) { depMsg.value = 'Oggetto depositato'; clearTimeout(depTimer); depTimer = setTimeout(() => { depMsg.value = '' }, 3500) }
+  }
   if (m.type === 'reset') step.value = 'ended'
   if (m.type === 'error') { step.value = m.code === 'no-room' ? 'ended' : 'error'; errorMsg.value = m.message; stopped = true }
 }
 let stopped = false
+// deposito nel giardino: dopo CONFERMA, tornati al giardino splat, compare «Deposita qui»
+const attesa = ref(false)
+const depMsg = ref('')
+let depTimer = 0
 const { status, state, send, sendInput } = useRoom(() => room, 'console', onMessage)
 
 watch(state, s => {
@@ -80,10 +88,18 @@ const onLift = z => { stick.z = z; pushStick() }
 function stopStick() { stick.x = stick.y = stick.z = 0; clearInterval(stickTimer); stickTimer = 0; sendInput(0, 0) }
 watch(status, s => { if (s === 'open') sendInput(0, 0) })
 onBeforeUnmount(() => clearInterval(stickTimer))
+const puoDepositare = computed(() => step.value === 'play' && state.value?.pendente === true && state.value?.scene === 'giardino' && state.value?.guida?.stato === 'libero')
+function deposita() {
+  if (attesa.value) return
+  attesa.value = true
+  send({ type: 'deposit' })
+  setTimeout(() => { attesa.value = false }, 6000) // se non risponde nessuno si puo' riprovare
+}
 const interact = () => { if (near.value) send({ type: 'interact' }) }
 const inLab = computed(() => step.value === 'play' && state.value?.scene === 'laboratorio')
 watch(inLab, v => { if (v) audioOn.value = null }) // ad ogni ingresso il totem ridice com'e' l'audio
 const guida = computed(() => state.value?.guida || { stato: 'va', dist: 0 })
+const inAscolto = computed(() => near.value?.tipo === 'ascolto') // sta suonando una sfera: il tasto diventa «Torna al giardino»
 const atLab = computed(() => near.value?.tipo === 'laboratorio') // alla porta: «Interagisci» diventa «Entra nel laboratorio»
 const guidaTxt = computed(() => {
   const g = guida.value, m = g.dist > 0 ? ` · ${g.dist} m` : ''
@@ -92,7 +108,7 @@ const guidaTxt = computed(() => {
   if (g.stato === 'attesa') return 'La guida ti aspetta. Avvicinati!' + m
   return 'Segui la guida verso usmaradio' + m
 })
-const poiTxt = computed(() => (near.value && !atLab.value ? 'Qui vicino: ' + near.value.nome : ''))
+const poiTxt = computed(() => (inAscolto.value ? 'Stai ascoltando la sfera ' + near.value.nome : near.value && !atLab.value ? 'Qui vicino: ' + near.value.nome : ''))
 // prova a bloccare lo schermo in orizzontale (su iPhone non funziona: c'e' l'avviso «Ruota il dispositivo»)
 function lockLandscape() {
   try { const r = screen.orientation?.lock?.('landscape'); r && r.catch && r.catch(() => {}) } catch {}
@@ -156,6 +172,8 @@ const rot = i => 'rotate(' + GRADIENTS[i].rot + 'deg)'
       <div class="mid">
         <p class="near" :class="{ on: atLab }">{{ guidaTxt }}</p>
         <p class="poi" :class="{ on: poiTxt }">{{ poiTxt }}</p>
+        <button v-if="puoDepositare" class="btn go dep" type="button" :disabled="attesa" @click="deposita">Deposita qui</button>
+        <p v-else-if="depMsg" class="depok">{{ depMsg }}</p>
         <p class="who"><img v-for="id in local.insect.ids" :key="id" class="ico" :src="'/insetti/' + id + '-fronte.svg'" alt="" />{{ local.username }} · {{ nomeIbrido }}</p>
         <div class="mini">
           <button class="link" type="button" @click="edit">Modifica insetto</button>
@@ -163,7 +181,7 @@ const rot = i => 'rotate(' + GRADIENTS[i].rot + 'deg)'
         </div>
       </div>
       <div class="right lift">
-        <button class="btn go act arr" :class="{ enter: atLab }" type="button" :disabled="!near" @click="interact">{{ atLab ? 'Entra nel laboratorio' : 'Interagisci' }}</button>
+        <button class="btn go act arr" :class="{ enter: atLab }" type="button" :disabled="!near" @click="interact">{{ atLab ? 'Entra nel laboratorio' : inAscolto ? 'Torna al giardino' : 'Interagisci' }}</button>
         <div class="updown">
         <button v-for="b in [{ z: 1, t: 'Su' }, { z: -1, t: 'Giù' }]" :key="b.z" class="btn go act" type="button"
                 @pointerdown="onLift(b.z)" @pointerup="onLift(0)" @pointercancel="onLift(0)" @pointerleave="onLift(0)" @contextmenu.prevent>{{ b.t }}</button>
@@ -241,6 +259,8 @@ section.cust{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gr
 .right.lift .updown .act{flex:1;min-width:0;padding:0}
 .mid{display:flex;flex-direction:column;gap:calc(6*var(--u));text-align:center;align-items:center;justify-content:center;min-width:0}
 .near{margin:0;font:700 clamp(calc(18*var(--u)),6svh,calc(24*var(--u)))/1.2 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+.dep{min-height:calc(44*var(--u));font-size:calc(16*var(--u))}
+.depok{margin:0;font:700 calc(16*var(--u))/1.2 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;color:var(--ink)}
 .poi{margin:0;min-height:1.3em;font-size:calc(14*var(--u));color:var(--mute)}
 .act.enter{font-size:clamp(calc(20*var(--u)),min(6.4svh,2.8vw),calc(28*var(--u)));font-weight:700;line-height:1.15;box-shadow:0 0 0 calc(4*var(--u)) var(--bg),0 0 0 calc(7*var(--u)) var(--ink);animation:pulsa 1.6s ease-in-out infinite}
 @keyframes pulsa{50%{box-shadow:0 0 0 calc(4*var(--u)) var(--bg),0 0 0 calc(11*var(--u)) color-mix(in srgb,var(--ink) 35%,transparent)}}

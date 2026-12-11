@@ -1,8 +1,11 @@
 // Worker + Durable Object "Room": una stanza per ogni sessione.
 import { DurableObject } from 'cloudflare:workers'
+import { decodifica, formaDaParametri } from '../src/forma.js'
 
 interface Env {
   ROOM: DurableObjectNamespace<Room>
+  ARCHIVE: DurableObjectNamespace<Archive>
+  ADMIN_KEY?: string // chiave per svuotare l'archivio: in locale sta in .dev.vars, in produzione non c'e' (DELETE rifiutato)
 }
 
 type Role = 'totem' | 'console'
@@ -17,6 +20,7 @@ interface RoomState {
   guida: Guida // come va la guida verso il laboratorio (lo scrive il totem)
   lab: Lab // il Sound Lab del laboratorio (lo scrive solo il dispositivo)
   oggetti: Oggetto[] // oggetti confermati (ultimi MAX_OGGETTI)
+  pendente?: boolean // l'ultimo oggetto confermato non e' ancora stato depositato nel giardino
 }
 
 // ---- guida: stessi limiti e valori di base di src/insects3d/catalogo.js ----
@@ -67,7 +71,7 @@ interface Lab {
   s: SL | null // ultimo stato del Sound Lab (null = ancora niente: valori di base)
   conf: boolean // oggetto appena confermato: per qualche secondo, poi si torna al giardino
 }
-interface Oggetto { u: string; at: number; tr: number; b: number; to: number; fi: number; be: string; vz: number; ma: number; eq: [number, number, number, number][] }
+interface Oggetto { u: string; at: number; tr: number; b: number; to: number; fi: number; be: string; vz: number; ma: number; eq: [number, number, number, number][]; fo?: string /* forma congelata, vedi src/forma.js */ }
 
 // numero con decimali in [min, max]
 const num = (v: unknown, min: number, max: number, def: number) => {
@@ -77,16 +81,19 @@ const num = (v: unknown, min: number, max: number, def: number) => {
 const pick = (v: unknown, list: string[]) => (typeof v === 'string' && list.includes(v) ? v : list[0])
 const bools16 = (a: unknown, def: boolean[]) => (Array.isArray(a) && a.length === 16 ? a.map(v => !!v) : def)
 const KICK0 = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0].map(Boolean)
-// rende sicuro lo stato di un Sound Lab: ritorna null se non e' un oggetto
-const slSafe = (x: any): SL | null => {
-  if (!x || typeof x !== 'object') return null
-  const tr = Math.max(0, TRACCE.indexOf(x.traccia))
-  const eq = (Array.isArray(x.eq) ? x.eq : []).slice(0, EQ_MAX).filter((o: any) => o && typeof o === 'object').map((o: any): EqNodo => ({
+// equalizzatore sicuro: al massimo EQ_MAX nodi, ognuno con tipo, frequenza, guadagno e Q nei limiti (usato dal Sound Lab e dall'archivio)
+const eqSafe = (a: unknown): EqNodo[] =>
+  (Array.isArray(a) ? a : []).slice(0, EQ_MAX).filter((o: any) => o && typeof o === 'object').map((o: any): EqNodo => ({
     t: pick(o.t, EQ_TIPI),
     f: Math.round(num(o.f, 30, 16000, 1000)),
     g: Math.round(num(o.g, -12, 12, 0) * 2) / 2,
     q: Math.round(num(o.q, 0.1, 10, 1) * 100) / 100,
   }))
+// rende sicuro lo stato di un Sound Lab: ritorna null se non e' un oggetto
+const slSafe = (x: any): SL | null => {
+  if (!x || typeof x !== 'object') return null
+  const tr = Math.max(0, TRACCE.indexOf(x.traccia))
+  const eq = eqSafe(x.eq)
   return {
     traccia: TRACCE[tr],
     bpm: Math.round(num(x.bpm, BPM_LIM[tr][0], BPM_LIM[tr][1], BPM_LIM[tr][0])),
@@ -104,11 +111,19 @@ const slSafe = (x: any): SL | null => {
 const labSafe = (l: any): Lab => ({ s: slSafe(l?.s), conf: l?.conf === true })
 const bits = (a: boolean[]) => a.map(v => (v ? '1' : '0')).join('')
 // forma compatta dell'oggetto confermato
-const oggetto = (s: SL, u: string): Oggetto => ({
-  u, at: Date.now(), tr: TRACCE.indexOf(s.traccia), b: s.bpm, to: s.tonalita, fi: s.filtro,
-  be: bits(s.beat.k) + bits(s.beat.s) + bits(s.beat.h),  vz: VISUALIZZATORI.indexOf(s.visualizzatore), ma: MATERIALI.indexOf(s.materiale),
-  eq: s.eq.map(o => [EQ_TIPI.indexOf(o.t), o.f, o.g, o.q] as [number, number, number, number]),
-})
+// forma congelata: 512 raggi a 8 bit in base64 (684 caratteri, tetto 2 KB); stringa non valida = undefined
+const FORMA_MAX = 2048
+const formaSafe = (v: unknown): string | undefined => (typeof v === 'string' && v.length <= FORMA_MAX && decodifica(v) ? v : undefined)
+// `fo` parte dalla forma ricavata dai parametri: se il totem manda quella vera (lab:forma) la sostituisce
+const oggetto = (s: SL, u: string): Oggetto => {
+  const o: Oggetto = {
+    u, at: Date.now(), tr: TRACCE.indexOf(s.traccia), b: s.bpm, to: s.tonalita, fi: s.filtro,
+    be: bits(s.beat.k) + bits(s.beat.s) + bits(s.beat.h),  vz: VISUALIZZATORI.indexOf(s.visualizzatore), ma: MATERIALI.indexOf(s.materiale),
+    eq: s.eq.map(o => [EQ_TIPI.indexOf(o.t), o.f, o.g, o.q] as [number, number, number, number]),
+  }
+  o.fo = formaDaParametri({ materiale: o.ma, traccia: o.tr, bpm: o.b, tonalita: o.to, beat: o.be, eq: s.eq })
+  return o
+}
 const oggettiSafe = (o: unknown): Oggetto[] => (Array.isArray(o) ? o.filter(x => x && typeof x === 'object' && typeof x.be === 'string').slice(-MAX_OGGETTI) : [])
 const lab0 = (): Lab => ({ s: null, conf: false })
 
@@ -139,9 +154,106 @@ const unit = (v: unknown) => {
   return Number.isFinite(n) ? Math.min(1, Math.max(-1, n)) : 0
 }
 
+// ---- archivio condiviso: gli oggetti depositati nel giardino da tutti gli utenti ----
+const MAX_ARCHIVIO = 100 // oggetti tenuti in tutto: i piu' vecchi escono
+const MAX_BODY = 8192 // byte
+const RATE_MS = 5000 // un deposito ogni 5 s per IP (o per stanza)
+const POS_XZ = 300 // limiti del giardino (metri): il giardino splat sta ben dentro
+const POS_Y = 60
+
+interface Pos { x: number; y: number; z: number }
+// oggetto depositato nel giardino (forma completa, quella che arriva ai client)
+interface Depositato {
+  id: string
+  username: string
+  materiale: number // 0-4 (MATERIALI)
+  traccia: number // 0-3 (TRACCE)
+  bpm: number
+  tonalita: number // -6..6
+  beat: string // 48 caratteri 0/1 (kick, snare, hat) oppure '' = beat di base della traccia
+  eq: EqNodo[]
+  forma?: string // forma congelata del Sound Lab (base64, 684 caratteri); assente negli oggetti vecchi: il client la ricava dai parametri
+  g?: number // sfumatura dell'insetto, 0-9 (facoltativa)
+  pos: Pos
+  creato: number
+}
+
+const nomeSafe = (v: unknown): string => {
+  const t = (typeof v === 'string' ? v : '').replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24).trim()
+  return t || 'Anonimo'
+}
+// indice dentro una lista, da numero o da nome; valori non validi = null
+const indice = (v: unknown, lista: string[]): number | null => {
+  if (typeof v === 'string' && lista.includes(v)) return lista.indexOf(v)
+  const n = typeof v === 'number' ? v : NaN
+  return Number.isInteger(n) && n >= 0 && n < lista.length ? n : null
+}
+const finito = (v: unknown, lim: number): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= lim ? Math.round(v * 100) / 100 : null
+// valida un oggetto in arrivo dal client; ritorna null se qualcosa non va
+const depositatoSafe = (x: any): Omit<Depositato, 'id' | 'creato'> | null => {
+  if (!x || typeof x !== 'object') return null
+  const tr = indice(x.traccia, TRACCE), ma = indice(x.materiale, MATERIALI)
+  const px = finito(x.pos?.x, POS_XZ), py = finito(x.pos?.y, POS_Y), pz = finito(x.pos?.z, POS_XZ)
+  if (tr === null || ma === null || px === null || py === null || pz === null) return null
+  const beat = typeof x.beat === 'string' && /^[01]{48}$/.test(x.beat) ? x.beat : ''
+  const forma = formaSafe(x.forma)
+  if (x.forma !== undefined && x.forma !== null && !forma) return null // c'e' ma non e' una forma valida: oggetto rifiutato
+  const o: Omit<Depositato, 'id' | 'creato'> = {
+    username: nomeSafe(x.username),
+    materiale: ma,
+    traccia: tr,
+    bpm: Math.round(num(x.bpm, BPM_LIM[tr][0], BPM_LIM[tr][1], BPM_LIM[tr][0])),
+    tonalita: Math.round(num(x.tonalita, -6, 6, 0)),
+    beat,
+    eq: eqSafe(x.eq),
+    pos: { x: px, y: py, z: pz },
+  }
+  if (forma) o.forma = forma
+  if (x.g !== undefined && x.g !== null) o.g = clamp(x.g, 0, 9, 0)
+  return o
+}
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } })
+// confronto di stringhe a tempo costante
+const uguali = (a: string, b: string) => {
+  if (a.length !== b.length) return false
+  let r = 0
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return r === 0
+}
+const archivio = (env: Env) => env.ARCHIVE.get(env.ARCHIVE.idFromName('giardino'))
+const chiaveOk = (env: Env, url: URL) => !!env.ADMIN_KEY && uguali(url.searchParams.get('chiave') || '', env.ADMIN_KEY)
+
+async function apiOggetti(request: Request, env: Env, url: URL): Promise<Response> {
+  const a = archivio(env)
+  if (request.method === 'GET') return json({ oggetti: await a.elenco() })
+  if (request.method === 'POST') {
+    const len = Number(request.headers.get('content-length') || 0)
+    if (len > MAX_BODY) return json({ errore: 'troppo grande' }, 413)
+    const testo = await request.text()
+    if (testo.length > MAX_BODY) return json({ errore: 'troppo grande' }, 413)
+    let body: unknown
+    try { body = JSON.parse(testo) } catch { return json({ errore: 'JSON non valido' }, 400) }
+    const o = depositatoSafe(body)
+    if (!o) return json({ errore: 'oggetto non valido' }, 400)
+    const ip = request.headers.get('cf-connecting-ip') || 'locale'
+    const r = await a.aggiungi(o, 'ip:' + ip, chiaveOk(env, url)) // con la chiave giusta niente limite (serve a seminare gli oggetti di prova)
+    return r.ok ? json({ oggetto: r.oggetto }, 201) : json({ errore: 'troppo presto, riprova tra qualche secondo' }, 429)
+  }
+  if (request.method === 'DELETE') {
+    if (!chiaveOk(env, url)) return json({ errore: 'non autorizzato' }, 403)
+    await a.svuota()
+    return json({ ok: true })
+  }
+  return json({ errore: 'metodo non consentito' }, 405)
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
+    if (url.pathname === '/api/oggetti') return apiOggetti(request, env, url)
     if (url.pathname !== '/ws') return new Response('Non trovato', { status: 404 })
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('Serve WebSocket', { status: 426 })
     const room = (url.searchParams.get('room') || '').toUpperCase()
@@ -152,6 +264,42 @@ export default {
     return env.ROOM.get(env.ROOM.idFromName(room)).fetch(request)
   },
 } satisfies ExportedHandler<Env>
+
+// Durable Object «Archive»: una sola istanza (nome «giardino») con SQLite. Tiene gli ultimi MAX_ARCHIVIO oggetti.
+export class Archive extends DurableObject<Env> {
+  private ultimo = new Map<string, number>() // chiave (ip o stanza) -> ora dell'ultimo deposito
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS oggetti (id TEXT PRIMARY KEY, creato INTEGER NOT NULL, dati TEXT NOT NULL)')
+  }
+
+  elenco(): Depositato[] {
+    const righe = this.ctx.storage.sql.exec('SELECT dati FROM oggetti ORDER BY creato DESC, rowid DESC LIMIT ?', MAX_ARCHIVIO).toArray()
+    return righe.map(r => JSON.parse(r.dati as string) as Depositato)
+  }
+
+  aggiungi(o: Omit<Depositato, 'id' | 'creato'>, chiave: string, senzaLimite = false): { ok: true; oggetto: Depositato } | { ok: false } {
+    const adesso = Date.now()
+    if (!senzaLimite) {
+      const prima = this.ultimo.get(chiave) || 0
+      if (adesso - prima < RATE_MS) return { ok: false }
+      this.ultimo.set(chiave, adesso)
+      if (this.ultimo.size > 500) for (const [k, t] of this.ultimo) if (adesso - t > RATE_MS) this.ultimo.delete(k)
+    }
+    const oggetto: Depositato = { id: crypto.randomUUID().replace(/-/g, '').slice(0, 12), ...o, creato: adesso }
+    const sql = this.ctx.storage.sql
+    sql.exec('INSERT INTO oggetti (id, creato, dati) VALUES (?, ?, ?)', oggetto.id, adesso, JSON.stringify(oggetto))
+    // tiene solo gli ultimi MAX_ARCHIVIO: i piu' vecchi escono
+    sql.exec('DELETE FROM oggetti WHERE id NOT IN (SELECT id FROM oggetti ORDER BY creato DESC, rowid DESC LIMIT ?)', MAX_ARCHIVIO)
+    return { ok: true, oggetto }
+  }
+
+  svuota() {
+    this.ctx.storage.sql.exec('DELETE FROM oggetti')
+    this.ultimo.clear()
+  }
+}
 
 export class Room extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -299,10 +447,44 @@ export class Room extends DurableObject<Env> {
         if (!s) return
         st.lab.s = s
         st.lab.conf = true
+        for (const x of st.oggetti) delete x.fo // la forma serve solo all'ultimo oggetto, finche' non e' depositato
         st.oggetti = [...st.oggetti, oggetto(s, st.username)].slice(-MAX_OGGETTI)
+        st.pendente = true // ora si puo' depositare nel giardino
         await this.save(st)
         await this.ctx.storage.setAlarm(Date.now() + CONFERMA_MS)
         await this.broadcast(st)
+        break
+      }
+      case 'lab:forma': {
+        // il totem ha la sfera sullo schermo: subito dopo CONFERMA manda la sua forma congelata, che sostituisce quella di ripiego
+        if (role !== 'totem' || !st.pendente || !st.lab.conf) return
+        const f = formaSafe(msg.f), o = st.oggetti[st.oggetti.length - 1]
+        if (!f || !o) return
+        o.fo = f
+        await this.save(st)
+        break
+      }
+      case 'deposit': {
+        // il dispositivo chiede di depositare: il totem sa dov'e' l'insetto e risponde con la posizione
+        if (role === 'console') {
+          if (st.done && st.pendente && st.scene === 'giardino' && st.oggetti.length) this.relay('totem', { type: 'deposit' })
+          return
+        }
+        if (role !== 'totem' || !st.pendente || st.scene !== 'giardino') return
+        const o = st.oggetti[st.oggetti.length - 1]
+        if (!o) return
+        const dati = depositatoSafe({
+          username: o.u, materiale: o.ma, traccia: o.tr, bpm: o.b, tonalita: o.to, beat: o.be, forma: formaSafe(o.fo),
+          eq: o.eq.map(e => ({ t: EQ_TIPI[e[0]], f: e[1], g: e[2], q: e[3] })), g: st.insect.g, pos: msg.pos,
+        })
+        if (!dati) { this.relay('console', { type: 'deposited', ok: false }); return }
+        const r = await this.env.ARCHIVE.get(this.env.ARCHIVE.idFromName('giardino')).aggiungi(dati, 'room:' + st.room)
+        if (!r.ok) { this.relay('console', { type: 'deposited', ok: false }); return }
+        st.pendente = false
+        await this.save(st)
+        await this.broadcast(st)
+        const text = JSON.stringify({ type: 'deposited', ok: true })
+        for (const w of this.ctx.getWebSockets()) { try { w.send(text) } catch {} }
         break
       }
       case 'done':
