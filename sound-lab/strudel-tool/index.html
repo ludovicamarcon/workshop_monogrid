@@ -38,7 +38,7 @@ button.big.stop{background:var(--line)}
 /* manopole */
 .knobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:16px;justify-items:center}
 .knob{display:flex;flex-direction:column;align-items:center;gap:6px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;outline:none}
-.knob svg{cursor:ns-resize;touch-action:none}
+.knob svg{cursor:grab;touch-action:none}
 .knob:focus-visible svg circle:first-child{stroke:var(--ac)}
 .knob .name{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
 .knob .val{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -546,13 +546,21 @@ function makeKnob(k){
     const p=k.get();v=Math.round(v/k.step)*k.step;v=Math.min(p.max,Math.max(p.min,v));
     if(v===p.val)return;k.set(v);renderKnob(k.key);uiClick(.75+.65*(v-p.min)/(p.max-p.min),.035);   // tic a ogni scatto, piu acuto verso il massimo
   };
-  let startY,startV,moved;
-  el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);startY=e.clientY;startV=k.get().val;moved=false});
+  // la manopola segue il dito in senso circolare: ruotando attorno al centro il puntatore gira di altrettanto
+  let down=false,moved=false,dx0,dy0,prevA,ang;
+  const angAt=e=>{const r=el.querySelector('svg').getBoundingClientRect(),x=e.clientX-(r.left+r.width/2),y=e.clientY-(r.top+r.height/2);return{a:Math.atan2(x,-y)*180/Math.PI,rad:Math.hypot(x,y)}};
+  el.addEventListener('pointerdown',e=>{el.setPointerCapture(e.pointerId);const p=k.get();down=true;moved=false;dx0=e.clientX;dy0=e.clientY;
+    ang=(p.val-p.min)/(p.max-p.min)*270;prevA=angAt(e).a});
   el.addEventListener('pointermove',e=>{
-    if(startY==null)return;const dy=startY-e.clientY;if(Math.abs(dy)>3)moved=true;
-    if(moved){const p=k.get();setVal(startV+(dy/150)*(p.max-p.min))}
+    if(!down)return;const o=angAt(e);
+    if(Math.hypot(e.clientX-dx0,e.clientY-dy0)>4)moved=true;
+    if(!moved||o.rad<10)return;                                    // troppo vicino al centro l'angolo e' instabile
+    let d=o.a-prevA;if(d>180)d-=360;if(d<-180)d+=360;prevA=o.a;
+    ang=Math.min(270,Math.max(0,ang+d));                           // 270 gradi = tutta la corsa
+    const p=k.get();setVal(p.min+ang/270*(p.max-p.min));
   });
-  el.addEventListener('pointerup',()=>{if(!moved)setVal(k.get().def);startY=null});   // clic = valore di partenza
+  el.addEventListener('pointerup',()=>{if(down&&!moved)setVal(k.get().def);down=false});   // clic = valore di partenza
+  el.addEventListener('pointercancel',()=>{down=false});
   el.addEventListener('wheel',e=>{if(document.activeElement!==el)return;e.preventDefault();setVal(k.get().val+(e.deltaY<0?1:-1)*k.step)},{passive:false});
   el.addEventListener('keydown',e=>{const d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();setVal(k.get().val+d*k.step)}});
 }
