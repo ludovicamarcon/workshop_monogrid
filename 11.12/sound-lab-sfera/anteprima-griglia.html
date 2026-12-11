@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anteprima: sfera in una griglia 10x10</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+:root{--bg:#000;--tx:#fff;--mut:rgba(255,255,255,.55);--line:rgba(255,255,255,.3);--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 system-ui,sans-serif;height:100vh;display:flex;flex-direction:column}
+#c{flex:1;min-height:0;position:relative;cursor:grab;touch-action:pan-y}
+#c canvas{display:block;width:100%;height:100%}
+#info{position:absolute;left:12px;top:10px;color:var(--mut);font:12px var(--mono);pointer-events:none;letter-spacing:.06em}
+.bar{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;justify-content:center;padding:12px 16px;border-top:1px solid var(--line)}
+.chips{display:flex;gap:6px}
+.chip{font:12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mut);background:transparent;border:1px solid var(--line);border-radius:3px;padding:8px 14px;cursor:pointer}
+.chip:hover{border-color:var(--tx);color:var(--tx)}
+.chip.on{color:var(--tx);border:2px solid var(--tx);padding:7px 13px}
+.bar label{font:12px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mut);display:flex;gap:8px;align-items:center}
+.bar input[type=range]{width:120px;accent-color:#fff}
+</style>
+</head>
+<body>
+<div id="c"><div id="info">ANTEPRIMA · griglia 10×10 · trascina per ruotare</div></div>
+<div class="bar">
+  <div class="chips" id="modes"></div>
+  <label>Altezza <input type="range" id="h" min="0" max="100" value="45"></label>
+  <label>Linee <input type="range" id="op" min="10" max="100" value="55"></label>
+</div>
+<script>
+const $=id=>document.getElementById(id),box=$('c');
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));box.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x000000);scene.fog=new THREE.Fog(0x000000,9,20);   // la nebbia nera fa sfumare la griglia in lontananza = profondita
+const camera=new THREE.PerspectiveCamera(40,1,.1,60);
+
+// luci: frontale alta a destra (calda) e controluce da dietro in basso a sinistra, come nel tool
+scene.add(new THREE.AmbientLight(0xffffff,.28));
+const key=new THREE.PointLight(0xffe0c0,1.1,0,1.5);key.position.set(3,4.5,4.5);scene.add(key);
+const rim=new THREE.PointLight(0xffffff,1.4,0,1.5);rim.position.set(-3,.5,-4);scene.add(rim);
+
+// sfera (qui liscia e lucida; nel tool sarebbe quella con i materiali e le punte)
+const R=1;
+const sphere=new THREE.Mesh(new THREE.SphereGeometry(R,96,64),new THREE.MeshStandardMaterial({color:0xcfd3da,metalness:.25,roughness:.38}));
+scene.add(sphere);
+
+// griglia 10x10: 10 caselle per lato. Pavimento + parete di fondo
+const SIZE=10,DIV=10;
+function grid(){const g=new THREE.GridHelper(SIZE,DIV,0xffffff,0xffffff);g.material=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.55});return g}
+const floor=grid();floor.position.y=-R-.05;scene.add(floor);
+const wall=grid();wall.rotation.x=Math.PI/2;wall.position.set(0,-R-.05+SIZE/2,-SIZE/2);scene.add(wall);
+// bordo piu netto sul perimetro del pavimento (contorno spesso fuori, linee sottili dentro)
+const edge=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(SIZE,SIZE)),new THREE.LineBasicMaterial({color:0xffffff}));
+edge.rotation.x=-Math.PI/2;edge.position.y=-R-.05;scene.add(edge);
+// ombra morbida sotto la sfera
+const sc=document.createElement('canvas');sc.width=sc.height=128;const g2=sc.getContext('2d');
+const gr=g2.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,'rgba(255,255,255,.35)');gr.addColorStop(1,'rgba(255,255,255,0)');g2.fillStyle=gr;g2.fillRect(0,0,128,128);
+const shadow=new THREE.Mesh(new THREE.PlaneGeometry(3,3),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(sc),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));
+shadow.rotation.x=-Math.PI/2;scene.add(shadow);
+
+const MODES=[['Pavimento',{f:1,w:0}],['Parete',{f:0,w:1}],['Angolo',{f:1,w:1}]];let mode=2;
+function setMode(i){mode=i;floor.visible=edge.visible=shadow.visible=!!MODES[i][1].f;wall.visible=!!MODES[i][1].w;[...$('modes').children].forEach((b,k)=>b.classList.toggle('on',k===i))}
+MODES.forEach(([n],i)=>{const b=document.createElement('button');b.className='chip';b.textContent=n;b.onclick=()=>setMode(i);$('modes').appendChild(b)});
+
+let lift=.45;$('h').oninput=e=>lift=e.target.value/100;
+$('op').oninput=e=>{floor.material.opacity=wall.material.opacity=e.target.value/100};
+let yaw=.55,pitch=.32,drag=false,lx=0,ly=0;
+box.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;ly=e.clientY;box.setPointerCapture(e.pointerId)});
+box.addEventListener('pointermove',e=>{if(!drag)return;yaw-=(e.clientX-lx)*.006;pitch=Math.max(.05,Math.min(1.1,pitch+(e.clientY-ly)*.004));lx=e.clientX;ly=e.clientY});
+box.addEventListener('pointerup',()=>drag=false);
+function resize(){const w=box.clientWidth,h=box.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(box);resize();setMode(2);
+(function loop(t){requestAnimationFrame(loop);t/=1000;
+  const y=lift*1.2+Math.sin(t*1.2)*.06;sphere.position.y=y;sphere.rotation.y=t*.3;
+  shadow.position.y=-R-.04;const k=1-Math.min(.6,y*.18);shadow.scale.setScalar(k);shadow.material.opacity=k;
+  const d=10.5;camera.position.set(Math.sin(yaw)*Math.cos(pitch)*d,Math.sin(pitch)*d+.4,Math.cos(yaw)*Math.cos(pitch)*d);camera.lookAt(0,.2,0);
+  renderer.render(scene,camera)})(performance.now());
+</script>
+</body>
+</html>
