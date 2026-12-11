@@ -1,6 +1,12 @@
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e4e4e4,#2c2c2c)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
-body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;overflow-x:clip}
 button,input{font:inherit}
 button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+html.console,html.console body{--bg:#000;--ink:#fff;--mute:#b3b3b3;--line:#444;background:#000;color:#fff;color-scheme:dark}
+input::placeholder{color:#8a8a8a}
+/* pannello Tweakpane: stesso carattere dell'installazione */
+.tp-dfwv,.tp-rotv{--tp-base-font-family:'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif!important}
+/* freccia ↗ dei pulsanti principali (disegno di holyyvia, colora come il testo) */
+.arr::after{content:'';display:inline-block;width:.78em;height:.78em;margin-left:.55em;vertical-align:-.04em;background:currentColor;-webkit-mask:url(./assets/freccia.svg) center/contain no-repeat;mask:url(./assets/freccia.svg) center/contain no-repeat}

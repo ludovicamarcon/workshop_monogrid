@@ -1,22 +1,20 @@
 <script setup>
 // Giardino 3D: l'utente (un piccolo segnaposto scuro) cammina; la camera lo segue da dietro.
-// L'insetto scelto e' la guida: vola davanti all'utente fino alla porta del laboratorio USMA Radio e lo aspetta se resta indietro.
+// L'insetto scelto e' la guida: vola davanti all'utente fino alla porta del laboratorio usmaradio e lo aspetta se resta indietro.
 // Sul suolo un sentiero luminoso mostra la strada. Gli oggetti del giardino sono solo punti di interesse lungo il cammino.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as T from 'three'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
-import { buildInsect, poseInsect } from './insects3d/index.js'
+import { buildInsect, poseInsect, insettiPronti } from './insects3d/index.js'
 import { createSkin } from './insects3d/skin.js'
 import { loadGarden } from './garden.js'
+import { BATTITO } from './insects3d/catalogo.js'
 import { findPath, Route } from './percorso.js'
 import { Sentiero } from './sentiero.js'
 
 const props = defineProps({
-  id: { type: String, default: 'ape' },
+  ids: { type: Array, default: () => ['ape'] },
   g: { type: Number, default: 0 },
-  b: { type: Number, default: 60 },
-  o: { type: Number, default: 80 },
-  r: { type: Number, default: 60 },
   name: { type: String, default: '' },
   // parametri regolabili dal pannello: speed = utente (m/s), camDist (m) e per la guida scale (1 = misura base), flap (battito ali, 1 = normale),
   // guideSpeed (m/s), guideH (m da terra), waitD (m: oltre questa distanza dall'utente la guida aspetta)
@@ -47,7 +45,10 @@ let dispose = () => {}
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
 const angDiff = (a, b) => { let d = (a - b) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d }
 
-onMounted(() => {
+let gone = false
+onMounted(async () => {
+  try { await insettiPronti } catch (e) { console.error('Modelli degli insetti non caricati', e); return }
+  if (gone) return
   let renderer
   try { renderer = new T.WebGLRenderer({ canvas: canvas.value, antialias: true, powerPreference: 'high-performance' }) } catch { renderer = null }
   if (!renderer) { noGl.value = true; return }
@@ -107,12 +108,13 @@ onMounted(() => {
   scene.add(holder)
   // l'aspetto cromato e' lo stesso dell'anteprima; il giardino ha meno luce, quindi un po' di guadagno
   const skin = createSkin(renderer, { gain: 2 })
-  skin.setGradient(props.g); skin.setLook(props)
+  skin.setGradient(props.g)
   const cache = {}
   let model = null, flapPhase = 0
   function build() {
     if (model) tilt.remove(model.root)
-    model = cache[props.id] || (cache[props.id] = buildInsect(props.id, skin))
+    const key = props.ids.join('+')
+    model = cache[key] || (cache[key] = buildInsect(props.ids, skin))
     model.root.scale.setScalar(1)
     const bb = new T.Box3().setFromObject(model.root), sz = bb.getSize(new T.Vector3())
     model.base = 0.55 / Math.max(sz.x, sz.z, 0.01)   // l'insetto misura circa mezzo metro
@@ -120,9 +122,8 @@ onMounted(() => {
     model.root.scale.setScalar(model.base * props.params.scale)
   }
   build()
-  watch(() => props.id, build)
+  watch(() => props.ids.join('+'), build)
   watch(() => props.g, v => skin.setGradient(v))
-  watch(() => [props.o, props.r], () => skin.setLook(props))
 
   // alone e scia della guida: si riconosce da lontano
   const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches
@@ -331,7 +332,7 @@ onMounted(() => {
         // ali: battono di piu' quando la guida si muove (sempre un po', anche ferma)
         if (!reduce) flapPhase += dt * model.flapHz * prm.flap * (0.5 + 0.9 * Math.min(1, gsp * 2))
         skin.update(dt)
-        poseInsect(model, { angle: -Math.PI / 2, phase: flapPhase, battito: Math.min(1, props.b / 100 * (0.6 + 0.4 * Math.min(1, gsp * 2))) , floatAmp: 0 })
+        poseInsect(model, { angle: -Math.PI / 2, phase: flapPhase, battito: Math.min(1, BATTITO * (0.6 + 0.4 * Math.min(1, gsp * 2))) , floatAmp: 0 })
       }
       // alone e scia
       halo.scale.setScalar(1.5 * prm.scale * gScale)
@@ -419,7 +420,7 @@ onMounted(() => {
     renderer.dispose()
   }
 })
-onBeforeUnmount(() => dispose())
+onBeforeUnmount(() => { gone = true; dispose() })
 </script>
 
 <template>
@@ -444,13 +445,13 @@ onBeforeUnmount(() => dispose())
 <style scoped>
 .g3d{position:absolute;inset:0;background:#cfe0ee}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.tag,.poi{position:absolute;left:0;top:0;opacity:0;pointer-events:none;white-space:nowrap;font:600 clamp(14px,2.4vh,26px) Inter,sans-serif;color:#fff;background:rgba(17,17,17,.72);padding:.25em .8em;border-radius:999px;will-change:transform}
+.tag,.poi{position:absolute;left:0;top:0;opacity:0;pointer-events:none;white-space:nowrap;font:700 clamp(14px,2.4vh,26px) 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;color:#fff;background:rgba(17,17,17,.72);padding:.25em .8em;border-radius:999px;will-change:transform}
 .tag.guide{background:#fff;color:#111;font-size:clamp(12px,2vh,22px);box-shadow:0 2px 10px rgba(0,0,0,.2)}
 .poi{font-size:clamp(14px,2.4vh,26px);background:#fff;color:#111;box-shadow:0 2px 14px rgba(0,0,0,.25)}
 .arrow{position:absolute;left:0;top:0;width:clamp(36px,6vh,64px);height:clamp(36px,6vh,64px);opacity:0;pointer-events:none;will-change:transform}
 .arrow svg{width:100%;height:100%;fill:#fff;stroke:#111;stroke-width:3;stroke-linejoin:round;filter:drop-shadow(0 2px 6px rgba(0,0,0,.35))}
 .loading{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:var(--bg,#fff);color:var(--ink,#111)}
-.t{margin:0;font:600 clamp(22px,4vh,44px)/1.1 Inter,sans-serif;letter-spacing:-.02em}
+.t{margin:0;font:700 clamp(22px,4vh,44px)/1.1 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;letter-spacing:-.02em}
 .s{margin:0;color:var(--mute,#6b6b6b);font-variant-numeric:tabular-nums}
 .bar{width:min(60vw,420px);height:6px;border-radius:3px;background:var(--line,#e4e4e4);overflow:hidden}
 .bar i{display:block;height:100%;background:var(--ink,#111);transition:width .2s}

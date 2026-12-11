@@ -1,5 +1,5 @@
 <script setup>
-// Schermo grande: QR code -> scena 3D dell'insetto -> giardino (di base lo splat, in cui l'insetto vola libero; oppure il giardino 3D con la guida verso USMA Radio, con ?giardino=3d o dal pannello) -> laboratorio (il totem suona la soundtrack scelta dal telefono).
+// Schermo grande: QR code -> scena 3D dell'insetto -> giardino (di base lo splat, in cui l'insetto vola libero; oppure il giardino 3D con la guida verso usmaradio, con ?giardino=3d o dal pannello) -> laboratorio (il totem suona la soundtrack scelta dal dispositivo).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import QRCode from 'qrcode'
 import { Pane } from 'tweakpane'
@@ -7,12 +7,9 @@ import Insect3D from './Insect3D.vue'
 import Garden3D from './Garden3D.vue'
 import SplatGarden3D from './SplatGarden3D.vue'
 import Laboratorio from './Laboratorio.vue'
-import { createEngine } from './audio/engine.js'
-import { safeLab, defaultLab } from './audio/tracks.js'
-import { STILI } from './audio/visualizer.js'
 import { loadGarden } from './garden.js'
 import { useRoom } from './useRoom.js'
-import { INSECT0, insettoInfo } from './insects3d/catalogo.js'
+import { INSECT0, insectDesc } from './insects3d/catalogo.js'
 
 const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 function newCode() {
@@ -23,19 +20,24 @@ const room = ref(sessionStorage.getItem('totem-room') || newCode())
 sessionStorage.setItem('totem-room', room.value)
 
 const isLocal = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname)
-const joinUrl = computed(() => `${location.origin}/console?room=${room.value}`)
+const debug = new URLSearchParams(location.search).has('debug')   // ?debug mostra le note di servizio sul totem
+// Il totem si apre su localhost (contesto sicuro: serve per lo splat con WebGPU); il QR porta il dispositivo all'indirizzo di rete del Mac.
+const qrOrigin = isLocal && typeof __LAN_ORIGIN__ !== 'undefined' && __LAN_ORIGIN__ ? __LAN_ORIGIN__ : location.origin
+const joinUrl = computed(() => `${qrOrigin}/console?room=${room.value}`)
 const qr = ref('')
 watch(joinUrl, async u => { qr.value = await QRCode.toDataURL(u, { margin: 1, width: 720, errorCorrectionLevel: 'M' }) }, { immediate: true })
 
-// quale giardino: 'splat' (di base) o '3d' (giardino da Blender con guida e porta di USMA Radio). ?giardino=3d lo sceglie, il pannello lo cambia.
+// quale giardino: 'splat' (di base) o '3d' (giardino da Blender con guida e porta di usmaradio). ?giardino=3d lo sceglie, il pannello lo cambia.
 const q = new URLSearchParams(location.search).get('giardino')
 const giardino = reactive({ modo: q === '3d' || q === 'splat' ? q : (localStorage.getItem('totem-giardino') === '3d' ? '3d' : 'splat') })
 const isSplat = computed(() => giardino.modo === 'splat')
 const guideStart = () => ({ stato: giardino.modo === 'splat' ? 'libero' : 'va', dist: 0 })
 
-// direzione del joystick (arriva dal telefono) e punto di interesse vicino
+// direzione del joystick (arriva dal dispositivo) e punto di interesse vicino
 const { status, state, peers, send, reconnect } = useRoom(() => room.value, 'totem', (m) => onMessage(m))
 const ctrl = { x: 0, y: 0, z: 0, t: 0 }
+// punto usmaradio nel giardino splat: parte da public/splat/scene.json, si sposta dal pannello (t)
+const usma = reactive({ x: 0, y: 0, z: 0, r: 3.5 })
 const near = ref(null)
 const toast = ref('')
 let toastTimer = 0
@@ -56,11 +58,12 @@ const guide = ref(guideStart())
 const resetKey = ref(0) // cambia quando si torna dal laboratorio: si riparte dall'ingresso
 const guideTxt = computed(() => {
   const g = guide.value, m = g.dist > 0 ? ` · ${g.dist} m` : ''
-  if (g.stato === 'arrivata') return 'Sei arrivato al laboratorio USMA Radio'
+  if (g.stato === 'arrivata' || near.value?.tipo === 'laboratorio') return 'Sei arrivato al laboratorio usmaradio'
+  if (g.stato === 'libero') return 'Verso usmaradio' + m
   if (g.stato === 'attesa') return 'La guida ti aspetta' + m
-  return 'Segui la guida verso USMA' + m
+  return 'Segui la guida verso usmaradio' + m
 })
-// il giardino cambia a caldo: si riparte dall'ingresso e si dice al telefono come va
+// il giardino cambia a caldo: si riparte dall'ingresso e si dice al dispositivo come va
 watch(() => giardino.modo, () => { guide.value = guideStart(); near.value = null; resetKey.value++; sendGuida(true) })
 // se il browser non riesce a caricare lo splat (serve WebGPU) si passa al giardino 3D, senza salvare la scelta
 function splatFailed() {
@@ -84,25 +87,16 @@ watch(done, d => { if (d) sendGuida(true) })
 const inGarden = computed(() => done.value && scene.value === 'giardino')
 const inLab = computed(() => done.value && scene.value === 'laboratorio')
 
-// ---- laboratorio: il totem suona. Il browser blocca l'audio finche' non c'e' un gesto (clic o tasto): l'utente preme «Attiva audio».
-const lab = computed(() => state.value?.lab ? safeLab(state.value.lab) : defaultLab())
-const engine = createEngine()
+// ---- laboratorio: il Sound Lab (iframe) suona e mostra la sfera. L'audio parte da solo se il totem e' aperto con avvia-totem.command;
+// altrimenti riparte al primo gesto sul totem, e il dispositivo mostra un avviso discreto.
+const lab = computed(() => state.value?.lab || { s: null, conf: false })
 const audioOn = ref(false)
-if (import.meta.env.DEV) window.__lab = { engine, get lab() { return lab.value } } // solo in sviluppo: per i test
-let unlockedBefore = sessionStorage.getItem('totem-audio') === '1'
-function refreshAudio() {
-  audioOn.value = engine.state === 'running'
-  if (audioOn.value) { sessionStorage.setItem('totem-audio', '1'); unlockedBefore = true }
-}
-const unlockAudio = async () => { await engine.unlock(); refreshAudio() }
-const onGesture = () => { if (!audioOn.value) unlockAudio() } // tasto o clic qualsiasi
-function applyLab() { engine.set(lab.value, inLab.value) }
-watch([lab, inLab], applyLab, { immediate: true })
 const sendAudio = () => send({ type: 'audio', on: audioOn.value })
 watch(audioOn, sendAudio)
+const onAudio = on => { audioOn.value = on }
 const audioTimer = setInterval(() => { if (inLab.value) sendAudio() }, 3000)
 watch(inGarden, g => { if (!g) { near.value = null; ctrl.x = ctrl.y = ctrl.z = 0 } })
-const desc = computed(() => { const x = insettoInfo(ins.value.id); return `${x.nome} · ${x.desc} · sfumatura ${ins.value.g + 1}` })
+const desc = computed(() => insectDesc(ins.value))
 
 // «Interagisci»: alla porta si entra nel laboratorio; vicino a un oggetto se ne mostra il nome
 function interact() {
@@ -113,11 +107,9 @@ function interact() {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => { toast.value = '' }, 2500)
 }
-const backToGarden = () => send({ type: 'scene', scene: 'giardino' })
-const editAgain = () => send({ type: 'lab:edit' })
 function onNear(p) { near.value = p; sendNear() }
 function sendNear() { send({ type: 'near', near: near.value ? { id: near.value.id, nome: near.value.nome, tipo: near.value.tipo } : null }) }
-const nearTimer = setInterval(() => { if (near.value) sendNear() }, 1500) // il telefono si puo' ricollegare in qualsiasi momento
+const nearTimer = setInterval(() => { if (near.value) sendNear() }, 1500) // il dispositivo si puo' ricollegare in qualsiasi momento
 watch(peers, (n, o) => { if (n.console > 0 && (!o || o.console === 0)) { sendNear(); sendGuida(true); sendAudio() } })
 // la guida va nella stanza: subito se cambia lo stato, al massimo una volta al secondo se cambia la distanza
 let sentGuida = ''
@@ -131,26 +123,32 @@ const guidaTimer = setInterval(() => sendGuida(), 1000)
 watch(scene, (n, o) => { if (o === 'laboratorio' && n === 'giardino') { resetKey.value++; guide.value = guideStart() } })
 
 // ---- pannello Tweakpane (tasto "t") ----
-const params = reactive({ speed: 1, size: 1, bg: '#0a0a0a', walk: 3, camDist: 3.4, guideScale: 2.5, guideFlap: 1, waitD: 6, guideSpeed: 2.5, guideH: 1.2, volume: 70, sens: 1, stile: 2 })
+const params = reactive({ speed: 1, size: 1, bg: '#0a0a0a', walk: 3, splatSpeed: 4, startH: 5, camDist: 3.4, guideScale: 2.5, guideFlap: 1, waitD: 6, guideSpeed: 2.5, guideH: 1.2, volume: 100 })
 try { // dei valori salvati si tengono solo quelli ancora in uso
-  const saved = JSON.parse(localStorage.getItem('totem-params') || '{}')
+  const saved = JSON.parse(localStorage.getItem('totem-params-v2') || '{}')
   for (const k of Object.keys(params)) if (typeof saved[k] === typeof params[k]) params[k] = saved[k]
 } catch {}
-watch(() => params.volume, v => engine.setMaster(v), { immediate: true })
 const lum = c => { const n = parseInt(c.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 }
 const dark = computed(() => /^#[0-9a-f]{6}$/i.test(params.bg) && lum(params.bg) < 0.5)
 let pane
 const paneBox = ref(null)
 onMounted(() => {
-  loadGarden().catch(() => {}) // scarica il giardino mentre si aspetta il telefono
+  loadGarden().catch(() => {}) // scarica il giardino mentre si aspetta il dispositivo
   pane = new Pane({ title: 'Totem', container: paneBox.value })
   pane.addBinding(params, 'speed', { label: 'rotazione', min: 0, max: 4, step: 0.05 })
   pane.addBinding(params, 'size', { label: 'dimensione', min: 0.4, max: 1.6, step: 0.05 })
   pane.addBinding(params, 'bg', { label: 'sfondo' })
   const g = pane.addFolder({ title: 'Giardino' })
-  g.addBinding(giardino, 'modo', { label: 'giardino', options: { 'splat': 'splat', '3D guida USMA': '3d' } })
+  g.addBinding(giardino, 'modo', { label: 'giardino', options: { 'splat': 'splat', '3D guida usmaradio': '3d' } })
     .on('change', e => { if (e.last) localStorage.setItem('totem-giardino', giardino.modo) })
+  const u = pane.addFolder({ title: 'usmaradio (giardino splat)', expanded: false })
+  u.addBinding(usma, 'x', { label: 'x (m)', step: 0.1 })
+  u.addBinding(usma, 'y', { label: 'y (m)', step: 0.1 })
+  u.addBinding(usma, 'z', { label: 'z (m)', step: 0.1 })
+  u.addBinding(usma, 'r', { label: 'raggio (m)', min: 1, max: 12, step: 0.1 })
   g.addBinding(params, 'walk', { label: 'velocità utente (m/s)', min: 0.5, max: 10, step: 0.1 })
+  g.addBinding(params, 'splatSpeed', { label: 'velocità insetto splat (m/s)', min: 0.5, max: 10, step: 0.1 })
+  g.addBinding(params, 'startH', { label: 'altezza iniziale splat (m)', min: 0, max: 12, step: 0.5 })
   g.addBinding(params, 'waitD', { label: 'distanza di attesa D (m)', min: 2, max: 20, step: 0.5 })
   g.addBinding(params, 'guideSpeed', { label: 'velocità guida (m/s)', min: 0.5, max: 8, step: 0.1 })
   g.addBinding(params, 'guideH', { label: 'altezza di volo guida (m)', min: 0.2, max: 4, step: 0.05 })
@@ -159,22 +157,16 @@ onMounted(() => {
   g.addBinding(params, 'guideFlap', { label: 'battito ali guida', min: 0.2, max: 2.5, step: 0.05 })
   const l = pane.addFolder({ title: 'Laboratorio' })
   l.addBinding(params, 'volume', { label: 'volume master', min: 0, max: 100, step: 1 })
-  l.addBinding(params, 'sens', { label: 'sensibilità visualizzatore', min: 0.2, max: 3, step: 0.05 })
-  l.addBinding(params, 'stile', { label: 'visualizzatore', options: Object.fromEntries(STILI.map((n, i) => [n, i])) })
-  pane.on('change', () => localStorage.setItem('totem-params', JSON.stringify(params)))
+  pane.on('change', () => localStorage.setItem('totem-params-v2', JSON.stringify(params)))
   pane.hidden = true
   window.addEventListener('keydown', onKey)
-  window.addEventListener('keydown', onGesture)
-  window.addEventListener('pointerdown', onGesture)
-  if (unlockedBefore) { engine.prepare(); refreshAudio() } // dopo un ricaricamento: riparte da solo se il browser lo permette
-  engine.onState(refreshAudio)
 })
 function onKey(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return
   if (e.key === 't' || e.key === 'T') pane.hidden = !pane.hidden
   if (e.key === 'n' || e.key === 'N') endSession()
 }
-onBeforeUnmount(() => { clearInterval(audioTimer); window.removeEventListener('keydown', onGesture); window.removeEventListener('pointerdown', onGesture); clearInterval(nearTimer); clearInterval(guidaTimer); clearTimeout(toastTimer); window.removeEventListener('keydown', onKey); pane && pane.dispose() })
+onBeforeUnmount(() => { clearInterval(audioTimer); clearInterval(nearTimer); clearInterval(guidaTimer); clearTimeout(toastTimer); window.removeEventListener('keydown', onKey); pane && pane.dispose() })
 </script>
 
 <template>
@@ -183,42 +175,41 @@ onBeforeUnmount(() => { clearInterval(audioTimer); window.removeEventListener('k
 
     <!-- 1. QR -->
     <section v-if="!joined" class="qrview">
-      <p class="eyebrow">Università di San Marino · Dipartimento di Design</p>
-      <h1>Inquadra il codice con il telefono</h1>
-      <div class="qrcard"><img v-if="qr" :src="qr" alt="QR code per collegare il telefono" /></div>
-      <p class="code">{{ room }}</p>
-      <p class="mute">{{ status === 'open' ? 'In attesa del telefono…' : 'Mi collego…' }}</p>
-      <p v-if="isLocal" class="note">Apri il totem usando l'IP della rete per scansionare dal telefono.</p>
+      <h1>SOUND GARDEN ARCHIVE</h1>
+      <div class="qrcard"><img v-if="qr" :src="qr" alt="QR code per collegare il dispositivo" /></div>
+      <!-- testi di servizio: non si vedono, restano per lettori di schermo e per i test -->
+      <p class="sr-only">{{ room }} · {{ status === 'open' ? 'In attesa del dispositivo' : 'Mi collego' }}</p>
+      <p v-if="debug" class="note">{{ joinUrl }}</p>
     </section>
 
-    <!-- 2. scena dell'insetto (si sceglie e si personalizza dal telefono) -->
+    <!-- 2. scena dell'insetto (si sceglie e si personalizza dal dispositivo) -->
     <section v-else-if="!done" class="scene">
       <div class="stage">
-        <Insect3D :id="ins.id" :g="ins.g" :b="ins.b" :o="ins.o" :r="ins.r" :size="params.size" :speed="params.speed" />
+        <Insect3D :ids="ins.ids" :g="ins.g" :size="params.size" :speed="params.speed" />
       </div>
       <div class="caption">
         <p class="user">{{ name || 'Senza nome' }}</p>
         <p class="mute">{{ desc }}</p>
       </div>
-      <p v-if="peers.console === 0" class="reco">Telefono scollegato. In attesa che si ricolleghi…</p>
+      <p v-if="peers.console === 0" class="reco">Dispositivo scollegato. In attesa che si ricolleghi…</p>
     </section>
 
     <!-- 3. giardino 3D -->
     <section v-if="joined && everDone" v-show="inGarden" class="garden">
-      <SplatGarden3D v-if="isSplat" :id="ins.id" :g="ins.g" :b="ins.b" :o="ins.o" :r="ins.r" :name="name" :ctrl="ctrl" :active="inGarden"
-                     :reset-key="resetKey" :params="{ speed: params.walk, camDist: params.camDist }" @failed="splatFailed" />
-      <Garden3D v-else :id="ins.id" :g="ins.g" :b="ins.b" :o="ins.o" :r="ins.r" :name="name" :ctrl="ctrl" :active="inGarden"
+      <SplatGarden3D v-if="isSplat" :ids="ins.ids" :g="ins.g" :name="name" :ctrl="ctrl" :active="inGarden"
+                     :reset-key="resetKey" :usma="usma" @near="onNear" @status="guide = $event" @usma-default="d => { Object.assign(usma, d); pane && pane.refresh() }"
+                     :params="{ speed: params.splatSpeed, camDist: params.camDist, startH: params.startH }" @failed="splatFailed" />
+      <Garden3D v-else :ids="ins.ids" :g="ins.g" :name="name" :ctrl="ctrl" :active="inGarden"
                 :reset-key="resetKey"
                 :params="{ speed: params.walk, camDist: params.camDist, scale: params.guideScale, flap: params.guideFlap, guideSpeed: params.guideSpeed, guideH: params.guideH, waitD: params.waitD }"
                 @near="onNear" @status="guide = $event" />
-      <p v-if="!isSplat" class="route" :class="{ here: guide.stato === 'arrivata' }">{{ guideTxt }}</p>
-      <p v-if="peers.console === 0 && inGarden" class="reco gr">Telefono scollegato. In attesa che si ricolleghi…</p>
+      <p class="route" :class="{ here: guide.stato === 'arrivata' || near?.tipo === 'laboratorio' }">{{ guideTxt }}</p>
+      <p v-if="peers.console === 0 && inGarden" class="reco gr">Dispositivo scollegato. In attesa che si ricolleghi…</p>
       <div v-if="toast" class="toast">{{ toast }}</div>
     </section>
 
     <!-- 4. laboratorio: visualizzatore + musica -->
-    <Laboratorio v-if="inLab" :lab="lab" :name="name" :audio-on="audioOn" :analyser="engine.analyser" :sens="params.sens" :stile="params.stile"
-                 :peers="peers" @unlock="unlockAudio" @back="backToGarden" @edit="editAgain" />
+    <Laboratorio v-if="inLab" :lab="lab" :name="name" :master="params.volume / 100" :peers="peers" @audio="onAudio" />
 
     <button class="end" type="button" @click="endSession">Termina sessione</button>
   </main>
@@ -229,22 +220,22 @@ onBeforeUnmount(() => { clearInterval(audioTimer); window.removeEventListener('k
 .totem.dark{--ink:#f2f2f2;--mute:#9a9a9a}
 .pane{position:fixed;top:12px;right:12px;width:280px;z-index:20}
 .qrview{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,1.8vh,20px);padding:24px;text-align:center}
-.eyebrow{margin:0;font-size:clamp(12px,1.6vh,16px);color:var(--mute)}
-h1{margin:0;font:600 clamp(24px,4.4vh,52px)/1.1 Inter,sans-serif;letter-spacing:-.03em}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+h1{margin:0;font:700 clamp(24px,4.4vh,52px)/1.1 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;letter-spacing:-.03em}
 .qrcard{background:#fff;padding:clamp(10px,2vh,24px);border-radius:24px;box-shadow:0 0 0 1px #e4e4e4}
 .qrcard img{display:block;width:min(52vh,80vw);height:min(52vh,80vw);image-rendering:pixelated}
-.code{margin:0;font:600 clamp(28px,6vh,72px)/1 Inter,sans-serif;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.code{margin:0;font:700 clamp(28px,6vh,72px)/1 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;letter-spacing:.06em;font-variant-numeric:tabular-nums}
 .mute{margin:0;color:var(--mute);font-size:clamp(14px,2vh,22px)}
 .note{margin:0;color:var(--mute);font-size:12px;max-width:44ch}
 .scene{position:absolute;inset:0}
 .stage{position:absolute;inset:11vh 0 18vh 0}
 .caption{position:absolute;left:0;right:0;bottom:4vh;text-align:center}
-.user{margin:0;font:600 clamp(32px,8vh,96px)/1.05 Inter,sans-serif;letter-spacing:-.03em}
+.user{margin:0;font:700 clamp(32px,8vh,96px)/1.05 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;letter-spacing:-.03em}
 .garden{position:absolute;inset:0}
 .reco.gr{z-index:3;background:rgba(255,255,255,.8);padding:.3em .8em;border-radius:999px;color:#111}
-.route{position:absolute;left:50%;top:2.5vh;transform:translateX(-50%);margin:0;padding:.3em 1em;border-radius:999px;background:rgba(17,17,17,.72);color:#fff;font:500 clamp(12px,1.9vh,20px) Inter,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
-.route.here{background:#ffb800;color:#111;font-weight:600}
-.toast{position:absolute;left:50%;bottom:7vh;transform:translateX(-50%);padding:.5em 1.4em;border-radius:999px;background:#111;color:#fff;font:600 clamp(18px,3.4vh,40px) Inter,sans-serif;white-space:nowrap}
+.route{position:absolute;left:50%;top:2.5vh;transform:translateX(-50%);margin:0;padding:.3em 1em;border-radius:999px;background:rgba(17,17,17,.72);color:#fff;font:500 clamp(12px,1.9vh,20px) 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.route.here{background:#ffb800;color:#111;font-weight:700}
+.toast{position:absolute;left:50%;bottom:7vh;transform:translateX(-50%);padding:.5em 1.4em;border-radius:999px;background:#111;color:#fff;font:700 clamp(18px,3.4vh,40px) 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;white-space:nowrap}
 .reco{position:absolute;top:2vh;left:2vh;margin:0;font-size:13px;color:var(--mute)}
 .end{position:fixed;right:16px;bottom:12px;background:none;border:1px solid var(--mute);color:var(--mute);border-radius:999px;padding:6px 14px;font-size:12px;cursor:pointer;opacity:.6}
 .end:hover{opacity:1}

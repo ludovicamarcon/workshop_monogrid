@@ -48,7 +48,7 @@ function up(e) {
 </template>
 
 <style scoped>
-.pad{position:relative;width:min(66svh,38vw);aspect-ratio:1;margin:0 auto;border-radius:50%;border:2px solid var(--ink);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+.pad{position:relative;width:min(62svh,34vw);aspect-ratio:1;margin:0 auto;border-radius:50%;border:2px solid var(--ink);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
 .pad.on{background:color-mix(in srgb,var(--ink) 6%,transparent)}
 .ring{position:absolute;inset:22%;border-radius:50%;border:1px dashed var(--line)}
 .knob{position:absolute;left:32%;top:32%;width:36%;height:36%;border-radius:50%;background:var(--ink);transition:transform .06s linear}

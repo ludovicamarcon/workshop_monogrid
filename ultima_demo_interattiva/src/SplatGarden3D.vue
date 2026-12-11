@@ -1,30 +1,31 @@
 <script setup>
-// TODO(USMA): in questo giardino non c'e' ancora la porta del laboratorio USMA Radio ne' la guida:
-// quindi niente 'near' / 'status' e niente «Entra nel laboratorio». Per quel flusso c'e' il giardino 3D (?giardino=3d).
-// Giardino da gaussian splat in scala insetto: il joystick del telefono guida l'insetto, che in FORCE spinge casse e palle.
+// Giardino da gaussian splat in scala insetto: il joystick del dispositivo guida l'insetto, che in FORCE spinge casse e palle.
+// Il punto «usmaradio» e' un faro (colonna di luce) sulla casa del laboratorio: posizione e raggio in public/splat/scene.json (chiave `usmaradio`)
+// o dal pannello Tweakpane del totem (tasto t). Vicino al faro «Interagisci» diventa «Entra nel laboratorio».
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as T from 'three/webgpu'
 import { GpuArrays, SplatCollection, SplatRenderer, createRenderer, loadSplats } from '@sparkjsdev/radix'
-import { buildInsect, poseInsect } from './insects3d/index.js'
+import { buildInsect, poseInsect, insettiPronti } from './insects3d/index.js'
+import { BATTITO } from './insects3d/catalogo.js'
 import { createSkin } from './splat/skinNode.js'
 import { Ground } from './garden.js'
 import { createGrade } from './splat/grade.js'
 import { createPhysics } from './splat/physics.js'
+import { createBeacon } from './splat/beacon.js'
 
 const props = defineProps({
-  // insetto scelto dal telefono: modello, sfumatura 0-9, battito ali, opacita' ali, riflessi
-  id: { type: String, default: 'ape' },
+  // insetto scelto dal dispositivo: uno o due insetti (ibrido) e sfumatura 0-9
+  ids: { type: Array, default: () => ['ape'] },
   g: { type: Number, default: 0 },
-  b: { type: Number, default: 60 },
-  o: { type: Number, default: 80 },
-  r: { type: Number, default: 60 },
   name: { type: String, default: '' },
   params: { type: Object, default: () => ({ speed: 3, camDist: 3.4, scale: 2.5 }) },
   resetKey: { type: Number, default: 0 },
   ctrl: { type: Object, default: () => ({ x: 0, y: 0, z: 0, t: 0 }) },
   active: { type: Boolean, default: true },
+  // punto usmaradio (coordinate del giardino, in metri): x, y (altezza del suolo), z e raggio r. Se manca vale quello di scene.json
+  usma: { type: Object, default: null },
 })
-const emit = defineEmits(['near', 'ready', 'status', 'failed'])
+const emit = defineEmits(['near', 'ready', 'status', 'failed', 'usma-default'])
 
 const BASE = '/splat/'
 const SCALE = 10 // a 65 cm insect model in a garden ten times bigger reads as a 6 cm insect
@@ -35,6 +36,8 @@ const R = 0.25
 const STEP = R * 1.7
 const CAM_R = 0.35
 const wrap = ref(null)
+const hudLabel = ref(null)
+const hudArrow = ref(null)
 const loaded = ref(false)
 const failed = ref(false)
 let dispose = () => {}
@@ -132,6 +135,7 @@ onMounted(async () => {
       fetch(BASE + 'proxy.bin').then(r => r.arrayBuffer()),
       fetch(BASE + 'occupancy.bin').then(r => r.arrayBuffer()),
       new T.TextureLoader().loadAsync(BASE + 'env.png'),
+      insettiPronti,
     ])
     if (!alive) return renderer.dispose()
     wrap.value.prepend(renderer.domElement)
@@ -162,6 +166,21 @@ onMounted(async () => {
       { normal: [0, 0, 1], constant: -box.z0 }, { normal: [0, 0, -1], constant: box.z1 },
       { normal: [0, 1, 0], constant: -(floorMin - 1) },
     ]
+    const usma = { x: 0, y: 0, z: 0, r: 3.5 }
+    {
+      const d = meta.usmaradio || {}
+      const [x, y, z] = Array.isArray(d.pos) ? d.pos : [spawn.x, 0, spawn.z + 12]
+      Object.assign(usma, { x, y, z, r: Number(d.raggio) || 3.5 })
+      emit('usma-default', { ...usma })
+    }
+    const beacon = createBeacon(T, scene)
+    const placeBeacon = () => {
+      const u = props.usma || usma
+      const gy = fly.smooth(u.x, u.z)
+      beacon.place(u.x, Number.isNaN(gy) ? u.y : gy, u.z)
+    }
+    placeBeacon()
+    watch(() => props.usma && [props.usma.x, props.usma.y, props.usma.z], placeBeacon)
     const physics = await createPhysics({ renderer, scene, shell, walls, radius: R, start: P.toArray() })
     const grade = createGrade({ renderer, scene, camera: cam, whiteBalance: meta.whiteBalance })
 
@@ -169,12 +188,13 @@ onMounted(async () => {
     const holder = new T.Group()
     scene.add(holder)
     const skin = createSkin({ gain: 2 })
-    skin.setGradient(props.g); skin.setLook(props)
+    skin.setGradient(props.g)
     const cache = {}
     let model = null, flapPhase = 0
     const build = () => {
       if (model) holder.remove(model.root)
-      model = cache[props.id] || (cache[props.id] = buildInsect(props.id, skin))
+      const key = props.ids.join('+')
+      model = cache[key] || (cache[key] = buildInsect(props.ids, skin))
       model.root.scale.setScalar(1)
       const sz = new T.Box3().setFromObject(model.root).getSize(new T.Vector3())
       model.base = 0.65 / Math.max(sz.x, sz.z, 0.01)
@@ -182,9 +202,8 @@ onMounted(async () => {
       holder.add(model.root)
     }
     build()
-    watch(() => props.id, build)
+    watch(() => props.ids.join('+'), build)
     watch(() => props.g, v => skin.setGradient(v))
-    watch(() => [props.o, props.r], () => skin.setLook(props))
 
     // spring arm: sweep a small sphere from the insect toward the wanted camera spot through the splat's voxels
     const OFFS = [[0, 0, 0], [CAM_R, 0, 0], [-CAM_R, 0, 0], [0, CAM_R, 0], [0, -CAM_R, 0], [0, 0, CAM_R], [0, 0, -CAM_R]]
@@ -198,6 +217,7 @@ onMounted(async () => {
       return len
     }
 
+    let simT = 0 // tempo simulato (solo per le misure in sviluppo)
     let heading = 0, camYaw = 0, armLen = 1, alt = 0, last = performance.now()
     const vel = new T.Vector2()
     const pivot = new T.Vector3(), armDir = new T.Vector3()
@@ -209,15 +229,19 @@ onMounted(async () => {
     const restart = () => {
       P.set(spawn.x, (fly.smooth(spawn.x, spawn.z) || 0) + FLY, spawn.z)
       vel.set(0, 0)
-      alt = 0
+      alt = Math.min(MAX_ALT, Math.max(0, props.params.startH ?? 0)) // parte in alto: si vede bene il giardino
+      P.y += alt
       pile(P.x, P.z + 2.5)
     }
     restart()
     watch(() => props.resetKey, restart)
 
+    let sentKey = '', nearNow = false
     const frame = tm => {
       const dt = Math.min(0.05, Math.max(0, tm - last) / 1000); last = tm
       if (!props.active) return
+      simT += dt
+      beacon.update(simT)
       const c = props.ctrl, fresh = performance.now() - c.t < 600
       const ix = fresh ? c.x : 0, iy = fresh ? c.y : 0, iz = fresh ? c.z || 0 : 0
       const mag = Math.min(1, Math.hypot(ix, iy))
@@ -246,20 +270,35 @@ onMounted(async () => {
       // ali: battono di piu' quando l'insetto si muove
       flapPhase += dt * model.flapHz * (0.5 + 0.9 * Math.min(1, sp * 2))
       skin.update(dt)
-      poseInsect(model, { angle: -Math.PI / 2, phase: flapPhase, battito: Math.min(1, props.b / 100 * (0.6 + 0.4 * Math.min(1, sp * 2))), floatAmp: 0 })
+      poseInsect(model, { angle: -Math.PI / 2, phase: flapPhase, battito: Math.min(1, BATTITO * (0.6 + 0.4 * Math.min(1, sp * 2))), floatAmp: 0 })
 
       const want = props.params.camDist * 0.75
       pivot.set(P.x, P.y + 0.25, P.z)
-      armDir.set(-Math.sin(camYaw) * 0.9, 0.42, -Math.cos(camYaw) * 0.9).normalize()
+      // piu' in alto si e', piu' la camera guarda dall'alto (all'avvio inquadra il giardino sotto)
+      const up = 0.42 + 0.55 * Math.min(1, alt / 6)
+      armDir.set(-Math.sin(camYaw) * 0.9, up, -Math.cos(camYaw) * 0.9).normalize()
       const free = sweep(pivot, armDir, want)
       armLen = free < armLen ? free : armLen + (free - armLen) * (1 - Math.exp(-dt * 1.5))
       cam.position.copy(pivot).addScaledVector(armDir, armLen)
       const cg = fly.smooth(cam.position.x, cam.position.z)
       if (!Number.isNaN(cg)) cam.position.y = Math.max(cam.position.y, cg + 0.2)
       cam.lookAt(P.x, P.y + 0.15, P.z)
+      if (import.meta.env.DEV && window.__splat?.camTo) { const c = window.__splat.camTo; cam.position.set(c.x, c.y, c.z); cam.lookAt(c.lx, c.ly, c.lz) } // solo in sviluppo: telecamera libera per cercare i punti nel giardino
+      // usmaradio: distanza, «vicino» con un po' di isteresi, etichetta o freccia a bordo schermo
+      {
+        const u = props.usma || usma
+        const dist = Math.hypot(P.x - u.x, P.z - u.z)
+        const km = Math.round(dist)
+        const key = String(km)
+        if (key !== sentKey) { sentKey = key; emit('status', { stato: 'libero', dist: km }) }
+        const nowNear = dist <= u.r * (nearNow ? 1.15 : 1)
+        if (nowNear !== nearNow) { nearNow = nowNear; emit('near', nowNear ? { id: 'laboratorio', nome: 'usmaradio', tipo: 'laboratorio' } : null) }
+        beacon.hud(cam, wrap.value, hudLabel.value, hudArrow.value, km, nowNear)
+      }
       grade.render()
     }
 
+    if (!alive || !wrap.value) return renderer.dispose() // il componente e' stato chiuso mentre caricava
     const resize = () => {
       const el = wrap.value, w = el.clientWidth, hh = el.clientHeight
       if (!w || !hh) return
@@ -274,10 +313,11 @@ onMounted(async () => {
     renderer.setAnimationLoop(frame)
     loaded.value = true
     emit('ready')
-    if (import.meta.env.DEV) window.__splat = { P, solid, ctrl: props.ctrl, physics, cam, renderer, box, shellCount: shell.length / 4, get armLen() { return armLen } }
+    if (import.meta.env.DEV) window.__splat = { P, solid, usma, beacon, ctrl: props.ctrl, physics, cam, renderer, box, shellCount: shell.length / 4, get armLen() { return armLen }, get simT() { return simT } }
     dispose = () => {
       renderer.setAnimationLoop(null)
       ro.disconnect()
+      beacon.dispose()
       Object.values(cache).forEach(m => m.dispose())
       skin.dispose()
       renderer.dispose()
@@ -296,6 +336,8 @@ onBeforeUnmount(() => dispose())
     <div v-if="!loaded" class="loading" role="status">
       <p class="t">{{ failed ? 'Non riesco a caricare il giardino.' : 'Carico il giardino…' }}</p>
     </div>
+    <div ref="hudLabel" class="u-label"><b>usmaradio</b><span /></div>
+    <div ref="hudArrow" class="u-arrow"><i /><span /></div>
   </div>
 </template>
 
@@ -303,5 +345,11 @@ onBeforeUnmount(() => dispose())
 .g3d{position:absolute;inset:0;background:#cfe0ee}
 .g3d :deep(canvas){position:absolute;inset:0;width:100%;height:100%;display:block}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg,#fff);color:var(--ink,#111)}
-.t{margin:0;font:600 clamp(22px,4vh,44px)/1.1 Inter,sans-serif;letter-spacing:-.02em}
+.u-label,.u-arrow{position:absolute;left:0;top:0;display:none;pointer-events:none;color:#fff;font:700 clamp(14px,2.4vh,26px)/1.1 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;text-shadow:0 1px 6px rgba(0,0,0,.7);white-space:nowrap}
+.u-label{flex-direction:column;align-items:center;gap:2px;transform:translate(-50%,-100%)}
+.u-label b{padding:.15em .7em;border-radius:999px;background:#000;color:#fff;border:1px solid rgba(255,255,255,.6);letter-spacing:.04em}
+.u-label span,.u-arrow span{font-weight:500;font-size:.8em;font-variant-numeric:tabular-nums}
+.u-arrow{align-items:center;gap:8px}
+.u-arrow i{display:block;width:clamp(26px,4.4vh,44px);height:clamp(26px,4.4vh,44px);background:#fff;clip-path:polygon(0 12%,100% 50%,0 88%,22% 50%);filter:drop-shadow(0 1px 4px rgba(0,0,0,.7))}
+.t{margin:0;font:700 clamp(22px,4vh,44px)/1.1 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;letter-spacing:-.02em}
 </style>

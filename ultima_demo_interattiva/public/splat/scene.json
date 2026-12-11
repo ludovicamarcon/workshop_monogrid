@@ -33,5 +33,14 @@
   0.9516999125480652,
   0.9725817441940308,
   1.0857089757919312
- ]
+ ],
+ "usmaradio": {
+  "pos": [
+   -37.6,
+   -8.2,
+   53.6
+  ],
+  "raggio": 4.0,
+  "nota": "davanti alla porta della casa con la finestra USM, in fondo al sentiero di ciottoli (lampione e cestino); coordinate del giardino splat, in metri"
+ }
 }

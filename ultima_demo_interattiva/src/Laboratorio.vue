@@ -1,79 +1,86 @@
 <script setup>
-// Totem: scena del laboratorio. Visualizzatore a schermo intero che segue la musica; la musica la suona il totem (vedi Totem.vue).
-import { onBeforeUnmount, onMounted, ref, computed } from 'vue'
-import { createVisualizer } from './audio/visualizer.js'
-import { TR } from './audio/tracks.js'
+// Totem: scena del laboratorio. Il Sound Lab (public/lab, in un iframe in modalita' «schermo») suona la musica e disegna la sfera;
+// qui si inoltra lo stato che arriva dalla stanza e si scrivono i testi sopra. Il collegamento con l'iframe e' un ponte postMessage.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { TRACCE } from './sound.js'
 
 const props = defineProps({
-  lab: { type: Object, required: true },
+  lab: { type: Object, default: () => ({ s: null, conf: false }) }, // `lab` come arriva dalla stanza
   name: { type: String, default: '' },
-  audioOn: Boolean, // l'audio e' sbloccato
-  analyser: { type: Object, default: null },
-  sens: { type: Number, default: 1 },
-  stile: { type: Number, default: 2 },
+  master: { type: Number, default: 1 }, // volume master 0-1 (pannello Tweakpane)
   peers: { type: Object, default: () => ({ console: 1 }) },
 })
-const emit = defineEmits(['unlock', 'back', 'edit'])
+const emit = defineEmits(['audio'])
 
-const cv = ref(null)
-const T = computed(() => TR[props.lab.traccia] || TR[0])
-let viz, raf = 0
-function frame(t) {
-  raf = requestAnimationFrame(frame)
-  viz.draw(t / 1000, { analyser: props.analyser, playing: props.lab.playing && props.audioOn, traccia: props.lab.traccia, sens: props.sens, stile: props.stile })
-  if (import.meta.env.DEV) window.__labLevel = viz.level // lettura per i test in sviluppo
+const frame = ref(null)
+const win = () => frame.value && frame.value.contentWindow
+const post = m => { const w = win(); if (w) w.postMessage({ sl: 1, ...m }, location.origin) }
+let ready = false, last = ''
+function pushState() {
+  const s = props.lab.s
+  if (!ready || !s) return
+  const j = JSON.stringify(s)
+  if (j === last) return
+  last = j
+  post({ t: 's', s })
 }
-onMounted(() => { viz = createVisualizer(cv.value); raf = requestAnimationFrame(frame) })
-onBeforeUnmount(() => cancelAnimationFrame(raf))
+function onMsg(e) {
+  if (e.source !== win() || e.origin !== location.origin) return
+  const m = e.data
+  if (!m || m.sl !== 1) return
+  if (m.t === 'ready') { ready = true; last = ''; post({ t: 'master', v: props.master }); pushState() }
+  else if (m.t === 'audio') emit('audio', m.on === true)
+}
+// il browser permette l'audio solo dopo un gesto: se il totem non e' aperto con avvia-totem.command, il primo tocco o tasto lo fa partire
+const gesture = () => post({ t: 'gesture' })
+watch(() => props.lab.s, pushState)
+watch(() => props.master, v => post({ t: 'master', v }))
+onMounted(() => {
+  window.addEventListener('message', onMsg)
+  for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, gesture, true)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('message', onMsg)
+  for (const ev of ['pointerdown', 'keydown', 'touchend']) window.removeEventListener(ev, gesture, true)
+})
+
+const s = computed(() => props.lab.s)
+const T = computed(() => TRACCE.find(t => t.name === s.value?.traccia) || TRACCE[0])
+const playing = computed(() => s.value?.play === true)
 </script>
 
 <template>
-  <section class="lab" :style="{ '--c': T.c }">
-    <canvas ref="cv" class="viz" />
+  <section class="lab">
+    <iframe ref="frame" class="sl" src="/lab/index.html?ponte=schermo" allow="autoplay" title="Sound Lab" />
 
     <header class="top">
-      <p class="eyebrow">Laboratorio USMA Radio</p>
+      <p class="eyebrow">usmaradio</p>
       <p class="user">{{ name || 'Senza nome' }}</p>
     </header>
 
-    <footer v-if="lab.scelta" class="info">
-      <p class="tname">{{ T.name }}</p>
-      <p class="meta">{{ T.genre }} · <b>{{ lab.bpm }}</b> BPM</p>
-    </footer>
-    <p v-else class="info wait">Scegli la tua soundtrack dal telefono</p>
+    <p v-if="s && playing" class="info"><b>{{ T.name }}</b> · {{ s.bpm }} BPM</p>
+    <p v-else class="info wait">Scegli la musica dal dispositivo</p>
 
-    <button v-if="!audioOn" class="audio" type="button" @click="emit('unlock')">Attiva audio</button>
-
-    <div v-if="lab.confermata" class="done">
-      <p class="ok">Traccia confermata</p>
-      <p class="sub">L'oggetto arriva nel prossimo passo</p>
-      <div class="btns">
-        <button type="button" @click="emit('edit')">Modifica ancora</button>
-        <button type="button" @click="emit('back')">Torna al giardino</button>
-      </div>
+    <div v-if="lab.conf" class="done">
+      <p class="ok">Oggetto confermato</p>
+      <p v-if="s" class="sub">{{ name || 'Senza nome' }} · {{ T.name }} · {{ s.bpm }} BPM</p>
     </div>
 
-    <p v-if="peers.console === 0" class="reco">Telefono scollegato. In attesa che si ricolleghi…</p>
+    <p v-if="peers.console === 0" class="reco">Dispositivo scollegato. In attesa che si ricolleghi…</p>
   </section>
 </template>
 
 <style scoped>
-.lab{position:absolute;inset:0;background:#07080c;color:#f2f2f2;--mute:#9a9fb3}
-.viz{position:absolute;inset:0;width:100%;height:100%;display:block}
+.lab{position:absolute;inset:0;background:#000;color:#f2f2f2;--mute:#9a9a9a}
+.sl{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
 .top{position:absolute;left:4vh;top:3.5vh;pointer-events:none}
-.eyebrow{margin:0;font-size:clamp(12px,1.6vh,16px);color:var(--mute);letter-spacing:.04em}
-.user{margin:.1em 0 0;font:600 clamp(28px,6vh,72px)/1.05 Inter,sans-serif;letter-spacing:-.03em}
-.info{position:absolute;left:4vh;bottom:4vh;pointer-events:none}
-.tname{margin:0;font:600 clamp(40px,10vh,120px)/1 Inter,sans-serif;letter-spacing:-.04em;color:var(--c)}
-.meta{margin:.3em 0 0;font-size:clamp(14px,2.4vh,26px);color:var(--mute);font-variant-numeric:tabular-nums}
-.meta b{color:#f2f2f2;font-weight:600}
-.wait{margin:0;font:500 clamp(18px,3vh,32px) Inter,sans-serif;color:var(--mute)}
-.audio{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-height:64px;padding:0 44px;border:0;border-radius:999px;background:#fff;color:#111;font:600 clamp(18px,3vh,30px) Inter,sans-serif;cursor:pointer;box-shadow:0 0 0 8px rgba(255,255,255,.14)}
-.done{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;padding:3.4vh 5vh;border-radius:28px;background:rgba(7,8,12,.78);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14)}
-.ok{margin:0;font:600 clamp(26px,5vh,56px)/1.1 Inter,sans-serif;letter-spacing:-.03em;color:var(--c)}
-.sub{margin:.4em 0 0;font-size:clamp(14px,2.4vh,26px);color:var(--mute)}
-.btns{display:flex;gap:14px;justify-content:center;margin-top:3vh}
-.btns button{min-height:52px;padding:0 28px;border-radius:999px;border:1px solid #f2f2f2;background:none;color:#f2f2f2;font:500 clamp(15px,2.2vh,22px) Inter,sans-serif;cursor:pointer}
-.btns button:last-child{background:#f2f2f2;color:#111}
-.reco{position:absolute;top:2vh;right:2vh;margin:0;font-size:13px;color:var(--mute)}
+.eyebrow{margin:0;font:500 clamp(14px,2.2vh,24px) 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;letter-spacing:.14em;color:#fff}
+.user{margin:.1em 0 0;font:700 clamp(28px,6vh,72px)/1.05 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;letter-spacing:-.03em}
+.info{position:absolute;right:4vh;top:3.5vh;margin:0;pointer-events:none;font:500 clamp(16px,3vh,34px) 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;color:var(--mute);font-variant-numeric:tabular-nums}
+.info b{color:#fff;font-weight:700}
+.info.wait{font-size:clamp(14px,2.4vh,26px)}
+.done{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);text-align:center;padding:3.4vh 6vh;border-radius:28px;background:rgba(0,0,0,.78);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.25)}
+.ok{margin:0;font:700 clamp(28px,6vh,64px)/1.1 'Helvetica Neue',HelveticaNeue,Helvetica,'Nimbus Sans',Arial,sans-serif;letter-spacing:-.03em}
+.sub{margin:.4em 0 0;font-size:clamp(14px,2.4vh,26px);color:var(--mute);font-variant-numeric:tabular-nums}
+.reco{position:absolute;left:4vh;bottom:2vh;margin:0;font-size:13px;color:var(--mute)}
 </style>

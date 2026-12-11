@@ -6,18 +6,31 @@ export const INSETTI = [
   { id: 'libellula', nome: 'Libellula', lat: 'Anax imperator', desc: 'quattro ali lunghe e trasparenti' },
 ]
 export const N_GRADIENTI = 10
-// g = sfumatura (0-9); b = battito delle ali, o = opacita' delle ali, r = riflessi (tutti 0-100)
-export const INSECT0 = { id: 'ape', g: 0, b: 60, o: 80, r: 60 }
-export const LIMITI = { g: [0, N_GRADIENTI - 1], b: [0, 100], o: [0, 100], r: [0, 100] }
+export const MAX_IBRIDO = 2 // al massimo due insetti mescolati
+// ids = uno o due insetti (con due: corpo del primo, ali del secondo); g = sfumatura (0-9)
+export const INSECT0 = { ids: ['ape'], g: 0 }
+export const LIMITI = { g: [0, N_GRADIENTI - 1] }
+export const BATTITO = 0.6 // battito delle ali nel giardino: fisso (0-1)
 const VECCHI = ['farfalla', 'coccinella', 'ape', 'libellula'] // vecchio stato: cur = posizione in questo elenco
 
 const num = (v, [min, max], def) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def }
 
-// rende sicuro uno stato qualsiasi, anche di stanze vecchie ({cur,h,w,a})
+// elenco di id valido: solo insetti noti, senza doppioni, al massimo MAX_IBRIDO; vuoto se non c'e' nulla di valido
+export const idsSafe = l => (Array.isArray(l) ? l : []).filter((x, i, a) => INSETTI.some(y => y.id === x) && a.indexOf(x) === i).slice(0, MAX_IBRIDO)
+
+// rende sicuro uno stato qualsiasi: nuovo {ids,g}, ma anche vecchi {id,g,b,o,r} e {cur,h,w,a}
 export function insectSafe(i) {
   const o = i && typeof i === 'object' ? i : {}
-  const id = INSETTI.some(x => x.id === o.id) ? o.id : VECCHI[num(o.cur, [0, 3], 2)]
+  let ids = idsSafe(o.ids)
+  if (!ids.length) ids = [INSETTI.some(x => x.id === o.id) ? o.id : VECCHI[num(o.cur, [0, 3], 2)]]
   const g = 'g' in o ? num(o.g, LIMITI.g, 0) : Math.floor(num(o.h, [0, 359], 0) / 36)
-  return { id, g, b: num(o.b, LIMITI.b, INSECT0.b), o: num(o.o, LIMITI.o, INSECT0.o), r: num(o.r, LIMITI.r, INSECT0.r) }
+  return { ids, g }
 }
 export const insettoInfo = id => INSETTI.find(x => x.id === id) || INSETTI[2]
+export const insectKey = ids => ids.join('+')
+// «Ape × Libellula» oppure «Ape»
+export const insectNome = ids => ids.map(id => insettoInfo(id).nome).join(' × ')
+// descrizione per il totem
+export const insectDesc = ins => ins.ids.length > 1
+  ? `${insectNome(ins.ids)} · sfumatura ${ins.g + 1}`
+  : `${insettoInfo(ins.ids[0]).nome} · ${insettoInfo(ins.ids[0]).desc} · sfumatura ${ins.g + 1}`

@@ -2,15 +2,13 @@
 // Scena 3D di un insetto cromato (totem). Si aggiorna quando cambiano le proprietà.
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import * as T from 'three'
-import { buildInsect, poseInsect } from './insects3d/index.js'
+import { buildInsect, poseInsect, insettiPronti } from './insects3d/index.js'
 import { createSkin } from './insects3d/skin.js'
+import { BATTITO } from './insects3d/catalogo.js'
 
 const props = defineProps({
-  id: { type: String, default: 'ape' },
+  ids: { type: Array, default: () => ['ape'] },
   g: { type: Number, default: 0 },
-  b: { type: Number, default: 60 },
-  o: { type: Number, default: 80 },
-  r: { type: Number, default: 60 },
   size: { type: Number, default: 1 },
   speed: { type: Number, default: 1 },
 })
@@ -20,14 +18,17 @@ const canvas = ref(null)
 const noGl = ref(false)
 let dispose = () => {}
 
-onMounted(() => {
+let gone = false
+onMounted(async () => {
+  try { await insettiPronti } catch (e) { console.error('Modelli degli insetti non caricati', e); return }
+  if (gone) return
   let renderer
   try { renderer = new T.WebGLRenderer({ canvas: canvas.value, antialias: true, alpha: true }) } catch { renderer = null }
   if (!renderer) { noGl.value = true; return }
   renderer.setClearColor(0x000000, 0)
   renderer.toneMapping = T.ACESFilmicToneMapping
   const skin = createSkin(renderer)
-  skin.setGradient(props.g); skin.setLook(props)
+  skin.setGradient(props.g)
 
   const scene = new T.Scene()
   scene.environment = null
@@ -54,7 +55,8 @@ onMounted(() => {
   }
   function show() {
     if (model) holder.remove(model.root)
-    model = cache[props.id] || (cache[props.id] = buildInsect(props.id, skin))
+    const key = props.ids.join('+')
+    model = cache[key] || (cache[key] = buildInsect(props.ids, skin))
     holder.add(model.root)
     pop = performance.now()
     fit()
@@ -66,9 +68,9 @@ onMounted(() => {
     if (document.hidden) { last = tm; return }
     const dt = Math.min(0.064, (tm - last) / 1000); last = tm
     const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches
-    if (!reduce) { angle += 0.21 * props.speed * dt; phase += dt * model.flapHz * (0.35 + 1.1 * props.b / 100) * (props.b > 0 ? 1 : 0) }
+    if (!reduce) { angle += 0.21 * props.speed * dt; phase += dt * model.flapHz * (0.35 + 1.1 * BATTITO) }
     skin.update(dt)
-    poseInsect(model, { angle, phase, battito: props.b / 100, floatAmp: 0.09 })
+    poseInsect(model, { angle, phase, battito: BATTITO, floatAmp: 0.09 })
     const k = Math.min(1, (tm - pop) / 350), e = 0.88 + 0.12 * (1 - Math.pow(1 - k, 3))
     holder.scale.setScalar(e * props.size)
     renderer.render(scene, cam)
@@ -86,9 +88,8 @@ onMounted(() => {
   ro.observe(wrap.value)
   resize()
 
-  watch(() => props.id, show)
+  watch(() => props.ids.join('+'), show)
   watch(() => props.g, v => skin.setGradient(v))
-  watch(() => [props.o, props.r], () => skin.setLook(props))
 
   raf = requestAnimationFrame(frame)
   dispose = () => {
@@ -99,7 +100,7 @@ onMounted(() => {
     renderer.dispose()
   }
 })
-onBeforeUnmount(() => dispose())
+onBeforeUnmount(() => { gone = true; dispose() })
 </script>
 
 <template>

@@ -97,8 +97,8 @@ BUILD = [('casa_ala_A', 'Casa, ala A'), ('corpo_nord', 'Corpo nord'), ('fabbrica
          ('casotto_NE', 'Casotto nord-est'), ('edificio_est_corpo', 'Edificio est'), ('edificio_est_ala_L', 'Edificio est, ala L'),
          ('edificio_est_pergola', 'Pergola'), ('edificio_est_passerella', 'Passerella'), ('terrazza_NE', 'Terrazza nord-est'), ('terrazza_SE', 'Terrazza sud-est')]
 for n, lab in BUILD: add(n, lab, 'edificio', n, objpos(n))
-# laboratorio USMA Radio: porta a livello del suolo di casa_ala_B (red_frame + glass_dark, h 1.7 m) -> scelta plausibile, da confermare
-add('laboratorio', 'Laboratorio USMA Radio', 'laboratorio', 'casa_ala_B (porta in 2.4,-25.3)', (2.4, -25.3, 0.0))
+# laboratorio usmaradio: porta a livello del suolo di casa_ala_B (red_frame + glass_dark, h 1.7 m) -> scelta plausibile, da confermare
+add('laboratorio', 'usmaradio', 'laboratorio', 'casa_ala_B (porta in 2.4,-25.3)', (2.4, -25.3, 0.0))
 res = []
 def dist_aabb(x, zb, name):   # distanza orizzontale (mondo Blender) dal punto al riquadro dell'oggetto
     a, b = wb(bpy.data.objects[name]); return math.hypot(max(a.x - x, 0, x - b.x), max(a.y - zb, 0, zb - b.y))
