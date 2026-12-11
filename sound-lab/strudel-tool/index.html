@@ -101,7 +101,7 @@ body.telecomando .matbar{margin-top:10px}
 body.telecomando .knob{padding:6px 0}body.telecomando .knob svg{width:104px;height:104px}
 #linkov{position:fixed;inset:0;z-index:100;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:var(--mono,ui-monospace,monospace);text-align:center;padding:20px}
 #linkov.off{display:none}#linkov h2{margin:0;font-size:14px;letter-spacing:.2em;text-transform:uppercase;font-weight:400}
-#qr{background:#fff;padding:12px}#linkov .url{font-size:12px;opacity:.6;word-break:break-all;max-width:340px}#linkov .st{font-size:12px;letter-spacing:.1em;opacity:.8}
+#qr{background:#fff;padding:12px}#linkov .url{font-size:12px;opacity:.6;word-break:break-all;max-width:340px}#linkov .stat{font-size:12px;letter-spacing:.1em;opacity:.8}
 #linkbtn{position:fixed;left:12px;top:12px;z-index:60;font:11px var(--mono,monospace);letter-spacing:.1em;text-transform:uppercase;color:var(--mut,#999);background:transparent;border:1px solid var(--line,#555);padding:6px 10px;cursor:pointer;border-radius:3px}
 .tracks,.panel,.head{transition:opacity .3s}
 
@@ -994,8 +994,8 @@ $('confirm').onclick=()=>{
   function syncPlay(){if(!audioOK)return;if(wantPlay&&!playing)start();else if(!wantPlay&&playing)stop()}
   if(isScr){
     ov=document.createElement('div');ov.id='linkov';
-    ov.innerHTML='<h2>Collega il telefono</h2><div id="qr"></div><div class="url"></div><div class="st"></div><button class="big" id="audioBtn">Attiva audio</button>';
-    document.body.appendChild(ov);ov.querySelector('.url').textContent=phoneUrl;stEl=ov.querySelector('.st');
+    ov.innerHTML='<h2>Collega il telefono</h2><div id="qr"></div><div class="url"></div><div class="stat"></div><button class="big" id="audioBtn">Attiva audio</button>';
+    document.body.appendChild(ov);ov.querySelector('.url').textContent=phoneUrl;stEl=ov.querySelector('.stat');
     const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
     sc.onload=()=>new QRCode($('qr'),{text:phoneUrl,width:200,height:200,colorDark:'#000',colorLight:'#fff'});sc.onerror=()=>$('qr').remove();document.head.appendChild(sc);
     const lb=document.createElement('button');lb.id='linkbtn';lb.textContent='Telefono';lb.onclick=()=>ov.classList.remove('off');document.body.appendChild(lb);
