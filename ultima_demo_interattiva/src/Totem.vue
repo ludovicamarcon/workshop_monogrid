@@ -155,7 +155,23 @@ function onAscoltoMsg(e) {
     if (ascoltoPending) { postAscolto(ascoltoPending); ascoltoPending = null }
   }
 }
-const ascoltoGesto = () => { if (ascoltoReady) postAscolto({ t: 'gesture' }) }
+// ---- sblocco dell'audio: il browser lo permette solo dopo un gesto sulla pagina del totem. Si ascolta fin dalla schermata QR:
+// il primo tocco/tasto sblocca un AudioContext del totem e avvisa gli iframe del Sound Lab, cosi' la musica parte da sola.
+const labRef = ref(null)
+let actx = null
+function ascoltoGesto(e) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)()
+    if (actx.state !== 'running') {
+      actx.resume().catch(() => {})
+      const n = actx.createBufferSource(); n.buffer = actx.createBuffer(1, 1, 22050); n.connect(actx.destination); n.start(0)
+    }
+  } catch {}
+  if (e && e.type === 'visibilitychange' && document.visibilityState !== 'visible') return
+  if (ascoltoReady) postAscolto({ t: 'gesture' })
+  labRef.value && labRef.value.gesture()
+}
+const GESTI = ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click']
 watch(inGarden, g => { if (!g) { ascoltoPending = null; splat.value && splat.value.stop() } })
 
 // ---- archivio di prova (solo in locale o con ?debug) ----
@@ -218,14 +234,15 @@ onMounted(() => {
   pane.hidden = true
   window.addEventListener('keydown', onKey)
   window.addEventListener('message', onAscoltoMsg)
-  for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, ascoltoGesto, true)
+  for (const ev of GESTI) window.addEventListener(ev, ascoltoGesto, true)
+  document.addEventListener('visibilitychange', ascoltoGesto)
 })
 function onKey(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return
   if (e.key === 't' || e.key === 'T') pane.hidden = !pane.hidden
   if (e.key === 'n' || e.key === 'N') endSession()
 }
-onBeforeUnmount(() => { clearInterval(audioTimer); clearInterval(nearTimer); clearInterval(guidaTimer); clearTimeout(toastTimer); window.removeEventListener('keydown', onKey); window.removeEventListener('message', onAscoltoMsg); for (const ev of ['pointerdown', 'keydown', 'touchend']) window.removeEventListener(ev, ascoltoGesto, true); pane && pane.dispose() })
+onBeforeUnmount(() => { clearInterval(audioTimer); clearInterval(nearTimer); clearInterval(guidaTimer); clearTimeout(toastTimer); window.removeEventListener('keydown', onKey); window.removeEventListener('message', onAscoltoMsg); for (const ev of GESTI) window.removeEventListener(ev, ascoltoGesto, true); document.removeEventListener('visibilitychange', ascoltoGesto); actx && actx.close().catch(() => {}); pane && pane.dispose() })
 </script>
 
 <template>
@@ -271,7 +288,7 @@ onBeforeUnmount(() => { clearInterval(audioTimer); clearInterval(nearTimer); cle
     </section>
 
     <!-- 4. laboratorio: visualizzatore + musica -->
-    <Laboratorio v-if="inLab" :lab="lab" :name="name" :master="params.volume / 100" :peers="peers" @audio="onAudio" @forma="f => send({ type: 'lab:forma', f })" />
+    <Laboratorio v-if="inLab" ref="labRef" :audio-on="audioOn" :lab="lab" :name="name" :master="params.volume / 100" :peers="peers" @audio="onAudio" @forma="f => send({ type: 'lab:forma', f })" />
 
     <button class="end" type="button" @click="endSession">Termina sessione</button>
   </main>

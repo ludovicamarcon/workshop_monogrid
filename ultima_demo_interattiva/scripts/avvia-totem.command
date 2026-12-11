@@ -3,6 +3,8 @@
 #
 # Perche' serve: il browser blocca l'audio finche' qualcuno non tocca la pagina. Il totem e' uno schermo
 # senza nessuno che lo tocca, quindi Chrome va aperto con --autoplay-policy=no-user-gesture-required.
+# Con questo avvio l'invito «Tocca lo schermo per attivare l'audio» non compare mai: la musica parte da sola.
+# In un Chrome normale (senza flag) l'invito compare una volta sola, e il primo tocco sul totem sblocca l'audio per tutta la sessione.
 # Il flag vale solo per una finestra nuova di Chrome: per questo uso un profilo dedicato (--user-data-dir)
 # e il flag funziona anche se Chrome e' gia' aperto per altro.
 #

@@ -1077,7 +1077,10 @@ $('confirm').onclick=()=>{
     const syncPlay=()=>{if(wantPlay&&!playing)start();else if(!wantPlay&&playing)stop()};
     try{init();ctx.onstatechange=rep}catch(e){}
     ['pointerdown','keydown','touchend','click'].forEach(ev=>addEventListener(ev,unlock,true));
-    setInterval(()=>{if(ctx&&ctx.state!=='running')ctx.resume().then(rep,()=>{});rep()},1500);
+    let gestito=false;   // il totem ha avvisato di un gesto (o c'e' stato un tocco qui): da li' si riprova a riprendere l'audio ogni 500 ms
+    const ripr=()=>{if(!gestito&&!(navigator.userActivation&&navigator.userActivation.hasBeenActive))return;try{init();if(ctx.state!=='running')ctx.resume().then(rep,()=>{})}catch(e){}};
+    setInterval(()=>{ripr();rep()},500);
+    document.addEventListener('visibilitychange',ripr);
     addEventListener('message',e=>{
       if(e.source!==parent||e.origin!==location.origin)return;const m=e.data;if(!m||m.sl!==1)return;
       if(m.t==='s'&&m.s){
@@ -1091,7 +1094,7 @@ $('confirm').onclick=()=>{
           unlock();wantPlay=true;syncPlay()}}
       else if(m.t==='stop'){wantPlay=false;syncPlay()}
       else if(m.t==='cattura'){post({t:'forma',f:window.catturaForma?window.catturaForma():null})}   // CONFERMA sul dispositivo: il totem chiede la forma della sfera in questo momento
-      else if(m.t==='gesture')unlock();
+      else if(m.t==='gesture'){gestito=true;unlock()}
       else if(m.t==='master'){masterV=Math.max(0,Math.min(1,+m.v));if(!(masterV>=0))masterV=1;if(master)master.gain.setTargetAtTime(masterV,ctx.currentTime,.03)}
       else if(m.t==='ask'){lastAudio=null;rep()}
     });
