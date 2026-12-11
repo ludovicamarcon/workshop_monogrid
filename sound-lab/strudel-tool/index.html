@@ -82,7 +82,7 @@ select{font:inherit;color:var(--tx);background:var(--st);border:1px solid var(--
 body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointer-events:none}
 body.schermo .head,body.schermo .tracks,body.schermo .panel:not(.stagep),body.schermo .matbar,body.schermo .fixbar,body.schermo #zoomBox,body.schermo .zones,body.telecomando #hide,body.telecomando #fullBtn,body.telecomando #phoneBtn{display:none!important}
 body.schermo{overflow:hidden}body.schermo .panel.stagep{position:fixed;inset:0;padding:0;margin:0;z-index:1}
-body.schermo .stage{position:fixed;inset:0;width:100vw;height:100vh!important;border-radius:0;cursor:default}body.schermo #eqhit{pointer-events:none}
+body.schermo .stage{position:fixed;inset:0;width:100vw;height:100vh!important;border-radius:0;cursor:default}body.schermo .stage,body.schermo #eqhit{pointer-events:none}   /* il computer e' solo un monitor: nessuna interazione con la sfera o il grafico */
 body.telecomando .stage>canvas:not(#viz){display:none}   /* sul telefono niente sfera: si comanda soltanto */
 /* telecomando: tutto pensato per il pollice */
 body.telecomando{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;padding-bottom:max(24px,env(safe-area-inset-bottom))}
@@ -634,6 +634,7 @@ const EQR={lowshelf:[40,500],peaking:[FMIN,FMAX],highshelf:[1500,15000]};   // i
   addEventListener('pointercancel',()=>{pend=null;eqGrab=false});
   addEventListener('pointerup',()=>{eqGrab=false;if(pend&&performance.now()-pend.t<450){const e=pend.e;pend=null;newNode(e);eqGrab=false}pend=null});
   addEventListener('keydown',e=>{
+    if(document.body.classList.contains('schermo'))return;
     if((e.key==='Backspace'||e.key==='Delete')&&eqSel>=0&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')){
       e.preventDefault();del(eqSel)}
     else if(e.key==='Escape')eqGrab=false;
@@ -675,7 +676,7 @@ function frame(t){
       vc.beginPath();vc.moveTo(bx-b*.5,by-b*.5);vc.lineTo(bx+b*.5,by+b*.5);vc.moveTo(bx+b*.5,by-b*.5);vc.lineTo(bx-b*.5,by+b*.5);vc.stroke();vc.fillStyle=ink}
     if(a||eqHover===i){const tw=vc.measureText(t).width;vc.fillText(t,Math.min(w-tw-4*d,Math.max(4*d,x-tw/2)),y<h*.3?y+20*d:y-12*d)}
   });
-  vc.fillStyle=ink;vc.globalAlpha=.4;{const ht=eqGrab?'rilascia per lasciare il nodo':'trascina un nodo · tocca la barra: nuovo · × o doppio tocco: elimina';vc.fillText(ht,w-vc.measureText(ht).width-8*d,h-4*d)}
+  vc.fillStyle=ink;vc.globalAlpha=.4;if(!document.body.classList.contains('schermo')){const ht=eqGrab?'rilascia per lasciare il nodo':'trascina un nodo · tocca la barra: nuovo · × o doppio tocco: elimina';vc.fillText(ht,w-vc.measureText(ht).width-8*d,h-4*d)}
   vc.globalAlpha=1;
 }
 $('hide').onclick=()=>{document.body.classList.toggle('hide');$('hide').textContent=document.body.classList.contains('hide')?'Mostra pannelli':'Nascondi pannelli'};
