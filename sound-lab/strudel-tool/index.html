@@ -80,6 +80,14 @@ select{font:inherit;color:var(--tx);background:var(--st);border:1px solid var(--
 .fixbar{position:fixed;right:14px;bottom:14px;z-index:5;display:flex;gap:8px}
 .fixbar .small{background:var(--fix)}
 body.hide .tracks,body.hide .panel:not(.stagep),body.hide .head{opacity:0;pointer-events:none}
+body.schermo .head,body.schermo .tracks,body.schermo .panel:not(.stagep),body.schermo .matbar,body.schermo .fixbar,body.schermo #zoomBox,body.schermo .zones,body.telecomando #hide,body.telecomando #fullBtn,body.telecomando #phoneBtn{display:none!important}
+body.schermo{overflow:hidden}body.schermo .panel.stagep{position:fixed;inset:0;padding:0;margin:0;z-index:1}
+body.schermo .stage{position:fixed;inset:0;width:100vw;height:100vh!important;border-radius:0;cursor:default}body.schermo #eqhit{pointer-events:none}
+body.telecomando .stage>canvas:not(#viz){display:none}   /* sul telefono niente sfera: si comanda soltanto */
+#linkov{position:fixed;inset:0;z-index:100;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:var(--mono,ui-monospace,monospace);text-align:center;padding:20px}
+#linkov.off{display:none}#linkov h2{margin:0;font-size:14px;letter-spacing:.2em;text-transform:uppercase;font-weight:400}
+#qr{background:#fff;padding:12px}#linkov .url{font-size:12px;opacity:.6;word-break:break-all;max-width:340px}#linkov .st{font-size:12px;letter-spacing:.1em;opacity:.8}
+#linkbtn{position:fixed;left:12px;top:12px;z-index:60;font:11px var(--mono,monospace);letter-spacing:.1em;text-transform:uppercase;color:var(--mut,#999);background:transparent;border:1px solid var(--line,#555);padding:6px 10px;cursor:pointer;border-radius:3px}
 .tracks,.panel,.head{transition:opacity .3s}
 
 /* iPad e schermi medi */
@@ -229,6 +237,7 @@ select{border-radius:3px;background:transparent;font-family:var(--mono);font-siz
 <div class="fixbar">
   <button class="small" id="hide">Nascondi pannelli</button>
   <button class="small" id="fullBtn">Schermo intero</button>
+  <button class="small" id="phoneBtn" onclick="location.href='?schermo'">Usa il telefono</button>
 </div>
 
 <div class="head"><h1>Sound Lab</h1>
@@ -819,6 +828,7 @@ void main(){vec2 g=vUv*vec2(uDen*2.0,uDen);vec2 id=floor(g),f=fract(g)-.5;
   const tint=new THREE.Color();
   function frameSphere(now){
     requestAnimationFrame(frameSphere);
+    if(document.body.classList.contains('telecomando'))return;   // il telefono non disegna la sfera
     const dt=Math.min(.05,(now-t0)/1000);t0=now;const T=now/1000;
     bands();
     for(const k in hits)hits[k]*=Math.exp(-dt*9);
@@ -901,6 +911,55 @@ $('confirm').onclick=()=>{
   if($('mat').querySelector('option[value="'+s.materiale+'"]')){$('mat').value=s.materiale;$('mat').dispatchEvent(new Event('change'))}
   setFondo(s.fondo==='chiaro');select(i);buildLayers();buildViz();
   $('saved').textContent='Ultima sfera salvata ripristinata.';
+})();
+
+/* ---- telefono come telecomando: ?schermo = computer (suona e mostra la sfera), ?r=CODICE = telefono (comanda) ---- */
+(function(){
+  const q=new URLSearchParams(location.search),isScr=q.has('schermo'),code=(q.get('r')||'').toUpperCase();
+  if(!isScr&&!code)return;
+  const phone=!isScr;let room=code;
+  if(isScr){room=sessionStorage.getItem('sl.room');if(!room){room=Array.from({length:5},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');sessionStorage.setItem('sl.room',room)}}
+  document.body.classList.add(isScr?'schermo':'telecomando');
+  let ws,peers=1,audioOK=false,wantPlay=false,rPlay=false,lastSent='';
+  const phoneUrl=location.origin+location.pathname+'?r='+room;
+  let ov,stEl;
+  function status(){const ok=peers>1;
+    if(isScr&&stEl)stEl.textContent=ok?'● telefono collegato':'○ in attesa del telefono';
+    if(phone)$('msg').textContent=ok?'Telecomando · collegato al computer':'Telecomando · in attesa del computer...'}
+  function connect(){
+    ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?r='+room);
+    ws.onopen=()=>{lastSent=''};
+    ws.onclose=()=>{peers=1;status();setTimeout(connect,2000)};
+    ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
+      if(m.t==='p'){peers=m.n;if(phone)lastSent='';status()}   // ogni volta che cambia chi e' collegato, il telefono rimanda lo stato
+      else if(m.t==='s'&&isScr)applyRemote(m.s)};
+  }
+  function applyRemote(s){
+    const i=TR.findIndex(T=>T.name===s.traccia);if(i<0)return;
+    st[i].bpm=s.bpm;st[i].trans=s.tonalita;glob.tint=s.tonalita;st[i].d=s.beat;glob.filt=s.filtro;glob.vol=s.volume;
+    setEq(s.eq);Object.assign(layers,s.strati);
+    if($('mat').value!==s.materiale&&$('mat').querySelector('option[value="'+s.materiale+'"]')){$('mat').value=s.materiale;$('mat').dispatchEvent(new Event('change'))}
+    if((s.fondo==='chiaro')!==light)setFondo(s.fondo==='chiaro');
+    select(i);buildLayers();
+    if(+$('zoom').value!==s.zoom){$('zoom').value=s.zoom;$('zoom').dispatchEvent(new Event('input'))}
+    wantPlay=!!s.play;syncPlay();
+  }
+  function syncPlay(){if(!audioOK)return;if(wantPlay&&!playing)start();else if(!wantPlay&&playing)stop()}
+  if(isScr){
+    ov=document.createElement('div');ov.id='linkov';
+    ov.innerHTML='<h2>Collega il telefono</h2><div id="qr"></div><div class="url"></div><div class="st"></div><button class="big" id="audioBtn">Attiva audio</button>';
+    document.body.appendChild(ov);ov.querySelector('.url').textContent=phoneUrl;stEl=ov.querySelector('.st');
+    const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';
+    sc.onload=()=>new QRCode($('qr'),{text:phoneUrl,width:200,height:200,colorDark:'#000',colorLight:'#fff'});sc.onerror=()=>$('qr').remove();document.head.appendChild(sc);
+    const lb=document.createElement('button');lb.id='linkbtn';lb.textContent='Telefono';lb.onclick=()=>ov.classList.remove('off');document.body.appendChild(lb);
+    $('audioBtn').onclick=()=>{init();ctx.resume();audioOK=true;ov.classList.add('off');syncPlay()};   // il browser vuole un tocco per far partire l'audio
+  }else{
+    $('play').onclick=()=>{rPlay=!rPlay;$('play').textContent=rPlay?'Stop':'Play';$('play').classList.toggle('stop',rPlay)};   // sul telefono Play e Stop comandano il computer
+    setInterval(()=>{if(!ws||ws.readyState!==1)return;
+      const s=stato();delete s.salvato;s.play=rPlay;s.zoom=+$('zoom').value;const j=JSON.stringify(s);
+      if(j!==lastSent){lastSent=j;ws.send(JSON.stringify({t:'s',s}))}},120);
+  }
+  status();connect();
 })();
 </script>
 </body>
