@@ -15,7 +15,7 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;max-width:900px;margin-inline:auto;
   padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
 #viz{position:absolute;left:0;bottom:24px;width:100%;height:28%;z-index:0;display:block;pointer-events:none}
-#eqhit{position:absolute;left:0;bottom:24px;width:100%;height:28%;z-index:3;touch-action:none;cursor:crosshair}
+#eqhit{position:absolute;left:0;bottom:24px;width:100%;height:28%;z-index:3;touch-action:pan-y;cursor:crosshair}
 .stage{isolation:isolate}.stage canvas:not(#viz){position:relative;z-index:1}
 .head,.tracks,.panel{position:relative;z-index:1}
 h1{font-size:20px;margin:0 0 4px}
@@ -92,7 +92,7 @@ body.telecomando .tracks{gap:8px}body.telecomando .tr{min-height:52px;padding:12
 body.telecomando .panel.bar{top:max(6px,env(safe-area-inset-top))}
 body.telecomando .panel.bar .big{min-height:54px;padding:0 26px}
 body.telecomando .panel.stagep{margin-bottom:8px}
-body.telecomando .stage{height:250px!important;touch-action:none}
+body.telecomando .stage{height:250px!important;touch-action:pan-y}
 body.telecomando #viz,body.telecomando #eqhit{bottom:0;height:100%;width:calc(100% - 46px)}
 body.telecomando .zoom{right:6px;top:8px}body.telecomando .zoom input{height:200px;width:34px}
 body.telecomando .zoom input::-webkit-slider-thumb{width:26px;height:26px;margin-left:-13px}
@@ -606,7 +606,7 @@ const EQR={lowshelf:[40,500],peaking:[FMIN,FMAX],highshelf:[1500,15000]};   // i
   const hit=document.createElement('div');hit.id='eqhit';$('stage').appendChild(hit);
   const rc=()=>cv.getBoundingClientRect();
   const pt=e=>{const r=rc();return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
-  const near=e=>{const r=rc(),[px,py]=pt(e);let b=-1,bd=22;   // nodo piu vicino entro 22 px
+  const near=e=>{const r=rc(),[px,py]=pt(e);let b=-1,bd=e.pointerType==='touch'?30:22;   // nodo piu vicino entro 22 px
     glob.eqn.forEach((o,i)=>{const d=Math.hypot((eqX(o.f,1)-px)*r.width,(eqY(o.g,1)-py)*r.height);if(d<bd){bd=d;b=i}});return b};
   const setNode=(i,e)=>{const o=glob.eqn[i],[px,py]=pt(e),r=EQR[o.t];
     o.f=Math.min(r[1],Math.max(r[0],eqFreqAt(Math.min(1,Math.max(0,px)),1)));
@@ -614,17 +614,28 @@ const EQR={lowshelf:[40,500],peaking:[FMIN,FMAX],highshelf:[1500,15000]};   // i
   addEventListener('pointermove',e=>{if(eqGrab&&eqSel>=0)setNode(eqSel,e)});   // il nodo preso segue il cursore finche tieni premuto
   hit.addEventListener('pointermove',e=>{if(!eqGrab)eqHover=near(e)});
   hit.addEventListener('pointerleave',()=>{if(!eqGrab)eqHover=-1});
-  hit.addEventListener('pointerdown',e=>{                                    // premi su un nodo: lo prendi; lo rilasci lasciando il pulsante
-    const i=near(e);
-    if(i>=0){eqSel=i;eqGrab=true;uiClick(1.1,.03)}
-    else if(glob.eqn.length<8){                                              // premi sulla barra: nuovo nodo, che puoi subito trascinare
-      glob.eqn.push({t:'peaking',f:1000,g:0,q:1});eqSel=glob.eqn.length-1;eqGrab=true;setNode(eqSel,e);uiClick(1.2,.03)}
+  const del=i=>{glob.eqn.splice(i,1);eqSel=-1;eqGrab=false;eqHover=-1;applyMix();uiClick(.7,.03)};
+  const badge=e=>{if(eqSel<0||eqGrab||!glob.eqn[eqSel])return false;const r=rc(),o=glob.eqn[eqSel],[px,py]=pt(e);   // la "x" accanto al nodo selezionato
+    return Math.hypot(px*r.width-(eqX(o.f,1)*r.width+17),py*r.height-(eqY(o.g,1)*r.height-17))<18};
+  let lastTap={i:-1,t:0},pend=null;
+  hit.addEventListener('touchstart',e=>{const t=e.touches[0],f={clientX:t.clientX,clientY:t.clientY,pointerType:'touch'};
+    if(badge(f)||near(f)>=0)e.preventDefault()},{passive:false});   // sui nodi il dito li trascina; altrove la pagina scorre
+  hit.addEventListener('pointerdown',e=>{
+    if(badge(e)){del(eqSel);return}                                          // tocco sulla "x": elimina
+    const i=near(e),now=performance.now();
+    if(i>=0){
+      if(lastTap.i===i&&now-lastTap.t<380){del(i);lastTap.i=-1;return}      // doppio tocco / doppio clic su un nodo: elimina
+      lastTap={i,t:now};eqSel=i;eqGrab=true;uiClick(1.1,.03)}                // un tocco: prende il nodo (si rilascia lasciando il dito)
+    else if(e.pointerType==='mouse')newNode(e);                              // mouse: nuovo nodo subito, da trascinare
+    else pend={x:e.clientX,y:e.clientY,t:now,e:{clientX:e.clientX,clientY:e.clientY}};   // dito: nuovo nodo solo con un tocco breve (altrimenti e' uno scroll)
   });
-  addEventListener('pointerup',()=>{eqGrab=false});
-  addEventListener('pointercancel',()=>{eqGrab=false});
+  function newNode(e){if(glob.eqn.length>=8)return;glob.eqn.push({t:'peaking',f:1000,g:0,q:1});eqSel=glob.eqn.length-1;eqGrab=true;setNode(eqSel,e);uiClick(1.2,.03)}
+  addEventListener('pointermove',e=>{if(pend&&Math.hypot(e.clientX-pend.x,e.clientY-pend.y)>8)pend=null});
+  addEventListener('pointercancel',()=>{pend=null;eqGrab=false});
+  addEventListener('pointerup',()=>{eqGrab=false;if(pend&&performance.now()-pend.t<450){const e=pend.e;pend=null;newNode(e);eqGrab=false}pend=null});
   addEventListener('keydown',e=>{
     if((e.key==='Backspace'||e.key==='Delete')&&eqSel>=0&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')){
-      e.preventDefault();glob.eqn.splice(eqSel,1);eqSel=-1;eqGrab=false;eqHover=-1;applyMix();uiClick(.7,.03)}
+      e.preventDefault();del(eqSel)}
     else if(e.key==='Escape')eqGrab=false;
   });
 })();
@@ -660,9 +671,11 @@ function frame(t){
     const g=o.g,x=eqX(o.f,w),y=eqY(g,h),a=eqSel===i,sz=(eqGrab&&a?7:a?6:4.5)*d;
     vc.globalAlpha=1;vc.fillStyle=a?ink:(light?'#ecedf1':'#000');vc.fillRect(x-sz,y-sz,sz*2,sz*2);vc.strokeRect(x-sz,y-sz,sz*2,sz*2);
     vc.fillStyle=ink;const fr=o.f,t=(fr>=1000?(fr/1000).toFixed(fr>=10000?0:1)+'k':Math.round(fr))+' Hz  '+(g>0?'+':'')+g.toFixed(1)+' dB';
+    if(a&&!eqGrab){const bx=x+17*d,by=y-17*d,b=8*d;vc.globalAlpha=1;vc.fillStyle=light?'#ecedf1':'#000';vc.fillRect(bx-b,by-b,b*2,b*2);vc.strokeRect(bx-b,by-b,b*2,b*2);
+      vc.beginPath();vc.moveTo(bx-b*.5,by-b*.5);vc.lineTo(bx+b*.5,by+b*.5);vc.moveTo(bx+b*.5,by-b*.5);vc.lineTo(bx-b*.5,by+b*.5);vc.stroke();vc.fillStyle=ink}
     if(a||eqHover===i){const tw=vc.measureText(t).width;vc.fillText(t,Math.min(w-tw-4*d,Math.max(4*d,x-tw/2)),y<h*.3?y+20*d:y-12*d)}
   });
-  vc.fillStyle=ink;vc.globalAlpha=.4;{const ht=eqGrab?'rilascia per lasciare il nodo':'trascina un nodo · clic sulla barra: nuovo nodo · backspace: elimina';vc.fillText(ht,w-vc.measureText(ht).width-8*d,h-4*d)}
+  vc.fillStyle=ink;vc.globalAlpha=.4;{const ht=eqGrab?'rilascia per lasciare il nodo':'trascina un nodo · tocca la barra: nuovo · × o doppio tocco: elimina';vc.fillText(ht,w-vc.measureText(ht).width-8*d,h-4*d)}
   vc.globalAlpha=1;
 }
 $('hide').onclick=()=>{document.body.classList.toggle('hide');$('hide').textContent=document.body.classList.contains('hide')?'Mostra pannelli':'Nascondi pannelli'};
