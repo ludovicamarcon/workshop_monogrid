@@ -617,19 +617,20 @@ const EQR={lowshelf:[40,500],peaking:[FMIN,FMAX],highshelf:[1500,15000]};   // i
   const del=i=>{glob.eqn.splice(i,1);eqSel=-1;eqGrab=false;eqHover=-1;applyMix();uiClick(.7,.03)};
   const badge=e=>{if(eqSel<0||eqGrab||!glob.eqn[eqSel])return false;const r=rc(),o=glob.eqn[eqSel],[px,py]=pt(e);   // la "x" accanto al nodo selezionato
     return Math.hypot(px*r.width-(eqX(o.f,1)*r.width+17),py*r.height-(eqY(o.g,1)*r.height-17))<18};
-  let lastTap={i:-1,t:0},pend=null;
+  let lastTap={i:-1,t:0},pend=null,justMade=-9e9;
   hit.addEventListener('touchstart',e=>{const t=e.touches[0],f={clientX:t.clientX,clientY:t.clientY,pointerType:'touch'};
     if(badge(f)||near(f)>=0)e.preventDefault()},{passive:false});   // sui nodi il dito li trascina; altrove la pagina scorre
   hit.addEventListener('pointerdown',e=>{
     if(badge(e)){del(eqSel);return}                                          // tocco sulla "x": elimina
     const i=near(e),now=performance.now();
     if(i>=0){
+      if(now-justMade<600){setEq();uiClick(.8,.04);lastTap.i=-1;return}      // doppio tocco su un punto vuoto (il primo tocco crea un nodo): azzera l'equalizzatore
       if(lastTap.i===i&&now-lastTap.t<380){del(i);lastTap.i=-1;return}      // doppio tocco / doppio clic su un nodo: elimina
       lastTap={i,t:now};eqSel=i;eqGrab=true;uiClick(1.1,.03)}                // un tocco: prende il nodo (si rilascia lasciando il dito)
     else if(e.pointerType==='mouse')newNode(e);                              // mouse: nuovo nodo subito, da trascinare
     else pend={x:e.clientX,y:e.clientY,t:now,e:{clientX:e.clientX,clientY:e.clientY}};   // dito: nuovo nodo solo con un tocco breve (altrimenti e' uno scroll)
   });
-  function newNode(e){if(glob.eqn.length>=8)return;glob.eqn.push({t:'peaking',f:1000,g:0,q:1});eqSel=glob.eqn.length-1;eqGrab=true;setNode(eqSel,e);uiClick(1.2,.03)}
+  function newNode(e){if(glob.eqn.length>=8)return;justMade=performance.now();glob.eqn.push({t:'peaking',f:1000,g:0,q:1});eqSel=glob.eqn.length-1;eqGrab=true;setNode(eqSel,e);uiClick(1.2,.03)}
   addEventListener('pointermove',e=>{if(pend&&Math.hypot(e.clientX-pend.x,e.clientY-pend.y)>8)pend=null});
   addEventListener('pointercancel',()=>{pend=null;eqGrab=false});
   addEventListener('pointerup',()=>{eqGrab=false;if(pend&&performance.now()-pend.t<450){const e=pend.e;pend=null;newNode(e);eqGrab=false}pend=null});
@@ -676,7 +677,7 @@ function frame(t){
       vc.beginPath();vc.moveTo(bx-b*.5,by-b*.5);vc.lineTo(bx+b*.5,by+b*.5);vc.moveTo(bx+b*.5,by-b*.5);vc.lineTo(bx-b*.5,by+b*.5);vc.stroke();vc.fillStyle=ink}
     if(a||eqHover===i){const tw=vc.measureText(t).width;vc.fillText(t,Math.min(w-tw-4*d,Math.max(4*d,x-tw/2)),y<h*.3?y+20*d:y-12*d)}
   });
-  vc.fillStyle=ink;vc.globalAlpha=.4;if(!document.body.classList.contains('schermo')){const ht=eqGrab?'rilascia per lasciare il nodo':'trascina un nodo · tocca la barra: nuovo · × o doppio tocco: elimina';vc.fillText(ht,w-vc.measureText(ht).width-8*d,h-4*d)}
+  vc.fillStyle=ink;vc.globalAlpha=.4;if(!document.body.classList.contains('schermo')){const ht=eqGrab?'rilascia per lasciare il nodo':'trascina un nodo · tocca la barra: nuovo · doppio tocco sul vuoto: azzera · × o doppio tocco su un nodo: elimina';vc.fillText(ht,w-vc.measureText(ht).width-8*d,h-4*d)}
   vc.globalAlpha=1;
 }
 $('hide').onclick=()=>{document.body.classList.toggle('hide');$('hide').textContent=document.body.classList.contains('hide')?'Mostra pannelli':'Nascondi pannelli'};
