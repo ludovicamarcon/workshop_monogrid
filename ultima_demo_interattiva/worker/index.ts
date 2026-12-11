@@ -10,12 +10,34 @@ type Role = 'totem' | 'console'
 interface RoomState {
   room: string
   username: string
-  insect: { cur: number; h: number; w: number; a: number }
+  insect: Insect
   done: boolean
   joined: boolean // il telefono si e' collegato almeno una volta
   scene: Scene // dove si trova l'utente: nel giardino o nel laboratorio
   guida: Guida // come va la guida verso il laboratorio (lo scrive il totem)
   lab: Lab // la soundtrack del laboratorio (la scrive solo il telefono)
+}
+
+// ---- guida: stessi limiti e valori di base di src/insects3d/catalogo.js ----
+interface Insect {
+  id: string // farfalla | coccinella | ape | libellula
+  g: number // sfumatura 0-9
+  b: number // battito delle ali 0-100
+  o: number // opacita' delle ali 0-100
+  r: number // riflessi 0-100
+}
+const INSETTI = ['farfalla', 'coccinella', 'ape', 'libellula']
+const INSECT0: Insect = { id: 'ape', g: 0, b: 60, o: 80, r: 60 }
+// rende sicuro un insetto qualsiasi, anche di stanze vecchie ({cur,h,w,a})
+const insectSafe = (i: any): Insect => {
+  const o = i && typeof i === 'object' ? i : {}
+  return {
+    id: INSETTI.includes(o.id) ? o.id : INSETTI[clamp(o.cur, 0, 3, 2)],
+    g: 'g' in o ? clamp(o.g, 0, 9, 0) : Math.floor(clamp(o.h, 0, 359, 0) / 36),
+    b: clamp(o.b, 0, 100, INSECT0.b),
+    o: clamp(o.o, 0, 100, INSECT0.o),
+    r: clamp(o.r, 0, 100, INSECT0.r),
+  }
 }
 
 // ---- laboratorio: stessi limiti e ritmi di base di src/audio/tracks.js ----
@@ -59,8 +81,8 @@ interface Guida {
   stato: Stato
   dist: number // metri che mancano alla porta del laboratorio
 }
-type Stato = 'va' | 'attesa' | 'arrivata'
-const STATI: Stato[] = ['va', 'attesa', 'arrivata']
+type Stato = 'va' | 'attesa' | 'arrivata' | 'libero' // libero = giardino splat, senza guida
+const STATI: Stato[] = ['va', 'attesa', 'arrivata', 'libero']
 const GUIDA0: Guida = { stato: 'va', dist: 0 }
 // stanze create con il vecchio modello (tappe): si tengono solo i campi ancora in uso
 const guida = (g: any): Guida => ({
@@ -112,7 +134,7 @@ export class Room extends DurableObject<Env> {
 
     let st = await this.load()
     if (st && !st.scene) st.scene = 'giardino' // stanze create prima di questa versione
-    if (st) { st.guida = guida(st.guida); st.lab = labSafe(st.lab) }
+    if (st) { st.guida = guida(st.guida); st.lab = labSafe(st.lab); st.insect = insectSafe(st.insect) }
     const ended = await this.ctx.storage.get<boolean>('ended')
 
     if (role === 'totem') {
@@ -124,7 +146,7 @@ export class Room extends DurableObject<Env> {
       }
       // il totem crea la stanza
       if (!st) {
-        st = { room, username: '', insect: { cur: 0, h: 8, w: 1, a: 3 }, done: false, joined: false, scene: 'giardino', guida: { ...GUIDA0 }, lab: lab0() }
+        st = { room, username: '', insect: { ...INSECT0 }, done: false, joined: false, scene: 'giardino', guida: { ...GUIDA0 }, lab: lab0() }
         await this.save(st)
       }
     } else if (!st || ended) {
@@ -179,6 +201,7 @@ export class Room extends DurableObject<Env> {
     if (!st.scene) st.scene = 'giardino' // stanze create prima di questa versione
     st.guida = guida(st.guida)
     st.lab = labSafe(st.lab)
+    st.insect = insectSafe(st.insect)
 
     switch (msg.type) {
       case 'hello':
@@ -189,10 +212,11 @@ export class Room extends DurableObject<Env> {
         if (typeof msg.username === 'string') st.username = msg.username.slice(0, 14)
         const i = msg.insect
         if (i && typeof i === 'object') {
-          if ('cur' in i) st.insect.cur = clamp(i.cur, 0, 3, st.insect.cur)
-          if ('h' in i) st.insect.h = clamp(i.h, 0, 359, st.insect.h)
-          if ('w' in i) st.insect.w = clamp(i.w, 0, 2, st.insect.w)
-          if ('a' in i) st.insect.a = clamp(i.a, 0, 3, st.insect.a)
+          if (INSETTI.includes(i.id)) st.insect.id = i.id
+          if ('g' in i) st.insect.g = clamp(i.g, 0, 9, st.insect.g)
+          if ('b' in i) st.insect.b = clamp(i.b, 0, 100, st.insect.b)
+          if ('o' in i) st.insect.o = clamp(i.o, 0, 100, st.insect.o)
+          if ('r' in i) st.insect.r = clamp(i.r, 0, 100, st.insect.r)
         }
         st.done = false
         await this.save(st)

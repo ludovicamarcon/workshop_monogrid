@@ -1,5 +1,6 @@
 // Collegamento WebSocket alla stanza, con riconnessione automatica.
 import { ref, shallowRef } from 'vue'
+import { insectSafe } from './insects3d/catalogo.js'
 
 export function useRoom(getRoom, role, onMessage) {
   const status = ref('connecting') // connecting | open | closed
@@ -30,7 +31,7 @@ export function useRoom(getRoom, role, onMessage) {
       if (e.data === 'pong') return
       let m
       try { m = JSON.parse(e.data) } catch { return }
-      if (m.type === 'state') { state.value = m.state; peers.value = m.peers }
+      if (m.type === 'state') { state.value = { ...m.state, insect: insectSafe(m.state.insect) }; peers.value = m.peers } // stanze vecchie: valori sicuri
       onMessage && onMessage(m)
     }
     sock.onclose = () => {

@@ -5,20 +5,22 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as T from 'three'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
-import { MK, disposeObject } from './insects.js'
+import { buildInsect, poseInsect } from './insects3d/index.js'
+import { createSkin } from './insects3d/skin.js'
 import { loadGarden } from './garden.js'
 import { findPath, Route } from './percorso.js'
 import { Sentiero } from './sentiero.js'
 
 const props = defineProps({
-  cur: { type: Number, default: 0 },
-  h: { type: Number, default: 0 },
-  w: { type: Number, default: 1 },
-  a: { type: Number, default: 0 },
+  id: { type: String, default: 'ape' },
+  g: { type: Number, default: 0 },
+  b: { type: Number, default: 60 },
+  o: { type: Number, default: 80 },
+  r: { type: Number, default: 60 },
   name: { type: String, default: '' },
-  // parametri regolabili dal pannello: speed = utente (m/s), camDist (m) e per la guida scale (1 = misura base),
+  // parametri regolabili dal pannello: speed = utente (m/s), camDist (m) e per la guida scale (1 = misura base), flap (battito ali, 1 = normale),
   // guideSpeed (m/s), guideH (m da terra), waitD (m: oltre questa distanza dall'utente la guida aspetta)
-  params: { type: Object, default: () => ({ speed: 3, camDist: 3.4, scale: 2.5, guideSpeed: 2.5, guideH: 1.2, waitD: 6 }) },
+  params: { type: Object, default: () => ({ speed: 3, camDist: 3.4, scale: 2.5, flap: 1, guideSpeed: 2.5, guideH: 1.2, waitD: 6 }) },
   // cambia valore quando si torna dal laboratorio: l'utente riparte dall'ingresso
   resetKey: { type: Number, default: 0 },
   // direzione del joystick, scritta da fuori: { x, y, t } (y > 0 = avanti)
@@ -103,24 +105,24 @@ onMounted(() => {
   const tilt = new T.Group()     // direzione + inclinazione
   holder.add(tilt)
   scene.add(holder)
-  let model = null
+  // l'aspetto cromato e' lo stesso dell'anteprima; il giardino ha meno luce, quindi un po' di guadagno
+  const skin = createSkin(renderer, { gain: 2 })
+  skin.setGradient(props.g); skin.setLook(props)
+  const cache = {}
+  let model = null, flapPhase = 0
   function build() {
-    if (model) { tilt.remove(model.root); disposeObject(model.root) }
-    const g = MK[props.cur]({ h: props.h, w: props.w, a: props.a }), root = new T.Group()
-    root.add(g)
-    const bb = new T.Box3().setFromObject(g), c = bb.getCenter(new T.Vector3()), sz = bb.getSize(new T.Vector3())
-    g.position.sub(c)
-    root.userData.base = 0.55 / Math.max(sz.x, sz.z, 0.01)   // l'insetto misura circa mezzo metro
-    tilt.add(root)
-    model = { root, g }
-    root.scale.setScalar(root.userData.base * props.params.scale)
+    if (model) tilt.remove(model.root)
+    model = cache[props.id] || (cache[props.id] = buildInsect(props.id, skin))
+    model.root.scale.setScalar(1)
+    const bb = new T.Box3().setFromObject(model.root), sz = bb.getSize(new T.Vector3())
+    model.base = 0.55 / Math.max(sz.x, sz.z, 0.01)   // l'insetto misura circa mezzo metro
+    tilt.add(model.root)
+    model.root.scale.setScalar(model.base * props.params.scale)
   }
   build()
-  let rebuildReq = 0
-  watch(() => [props.cur, props.h, props.w, props.a], () => {
-    if (rebuildReq) return
-    rebuildReq = requestAnimationFrame(() => { rebuildReq = 0; build() })
-  })
+  watch(() => props.id, build)
+  watch(() => props.g, v => skin.setGradient(v))
+  watch(() => [props.o, props.r], () => skin.setLook(props))
 
   // alone e scia della guida: si riconosce da lontano
   const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches
@@ -325,9 +327,11 @@ onMounted(() => {
       if (model) {
         // vicino alla camera (alla porta) si rimpicciolisce, per non coprire la scena
         gScale += (clamp(cam.position.distanceTo(G) / 4.5, 0.45, 1) - gScale) * (1 - Math.exp(-dt * 4))
-        model.root.scale.setScalar(model.root.userData.base * prm.scale * gScale)
-        const flap = reduce ? 0 : (0.12 + 0.3 * Math.min(1, gsp * 2)) * Math.sin(tm * (0.022 + 0.02 * gsp))
-        model.g.userData.wings.forEach(w => { w.pv.rotation.z = w.s * (w.base + flap + (reduce ? 0 : 0.1 * Math.sin(w.ph))) })
+        model.root.scale.setScalar(model.base * prm.scale * gScale)
+        // ali: battono di piu' quando la guida si muove (sempre un po', anche ferma)
+        if (!reduce) flapPhase += dt * model.flapHz * prm.flap * (0.5 + 0.9 * Math.min(1, gsp * 2))
+        skin.update(dt)
+        poseInsect(model, { angle: -Math.PI / 2, phase: flapPhase, battito: Math.min(1, props.b / 100 * (0.6 + 0.4 * Math.min(1, gsp * 2))) , floatAmp: 0 })
       }
       // alone e scia
       halo.scale.setScalar(1.5 * prm.scale * gScale)
@@ -406,9 +410,9 @@ onMounted(() => {
   resize()
   raf = requestAnimationFrame(frame)
   dispose = () => {
-    cancelAnimationFrame(raf); cancelAnimationFrame(rebuildReq)
+    cancelAnimationFrame(raf)
     ro.disconnect()
-    if (model) disposeObject(model.root)
+    Object.values(cache).forEach(m => m.dispose()); skin.dispose()
     if (sentiero) sentiero.dispose()
     trail.forEach(sp => { sp.material.dispose() }); halo.material.dispose(); glow.dispose()
     if (data) scene.remove(data.root)   // il giardino resta in memoria: non si scarica due volte

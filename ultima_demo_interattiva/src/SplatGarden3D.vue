@@ -1,25 +1,30 @@
 <script setup>
+// TODO(USMA): in questo giardino non c'e' ancora la porta del laboratorio USMA Radio ne' la guida:
+// quindi niente 'near' / 'status' e niente «Entra nel laboratorio». Per quel flusso c'e' il giardino 3D (?giardino=3d).
 // Giardino da gaussian splat in scala insetto: il joystick del telefono guida l'insetto, che in FORCE spinge casse e palle.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as T from 'three/webgpu'
 import { GpuArrays, SplatCollection, SplatRenderer, createRenderer, loadSplats } from '@sparkjsdev/radix'
-import { MK, disposeObject } from './insects.js'
+import { buildInsect, poseInsect } from './insects3d/index.js'
+import { createSkin } from './splat/skinNode.js'
 import { Ground } from './garden.js'
 import { createGrade } from './splat/grade.js'
 import { createPhysics } from './splat/physics.js'
 
 const props = defineProps({
-  cur: { type: Number, default: 0 },
-  h: { type: Number, default: 0 },
-  w: { type: Number, default: 1 },
-  a: { type: Number, default: 0 },
+  // insetto scelto dal telefono: modello, sfumatura 0-9, battito ali, opacita' ali, riflessi
+  id: { type: String, default: 'ape' },
+  g: { type: Number, default: 0 },
+  b: { type: Number, default: 60 },
+  o: { type: Number, default: 80 },
+  r: { type: Number, default: 60 },
   name: { type: String, default: '' },
   params: { type: Object, default: () => ({ speed: 3, camDist: 3.4, scale: 2.5 }) },
   resetKey: { type: Number, default: 0 },
   ctrl: { type: Object, default: () => ({ x: 0, y: 0, z: 0, t: 0 }) },
   active: { type: Boolean, default: true },
 })
-defineEmits(['near', 'ready', 'status'])
+const emit = defineEmits(['near', 'ready', 'status', 'failed'])
 
 const BASE = '/splat/'
 const SCALE = 10 // a 65 cm insect model in a garden ten times bigger reads as a 6 cm insect
@@ -160,21 +165,26 @@ onMounted(async () => {
     const physics = await createPhysics({ renderer, scene, shell, walls, radius: R, start: P.toArray() })
     const grade = createGrade({ renderer, scene, camera: cam, whiteBalance: meta.whiteBalance })
 
+    // insetto: stessi modelli e stessa pelle cromata del resto dell'installazione (pelle in versione WebGPU)
     const holder = new T.Group()
     scene.add(holder)
-    let model = null
+    const skin = createSkin({ gain: 2 })
+    skin.setGradient(props.g); skin.setLook(props)
+    const cache = {}
+    let model = null, flapPhase = 0
     const build = () => {
-      if (model) { holder.remove(model.root); disposeObject(model.root) }
-      const g = MK[props.cur]({ h: props.h, w: props.w, a: props.a }), root = new T.Group()
-      root.add(g)
-      const bb = new T.Box3().setFromObject(g), sz = bb.getSize(new T.Vector3())
-      g.position.sub(bb.getCenter(new T.Vector3()))
-      root.scale.setScalar(0.65 / Math.max(sz.x, sz.z, 0.01))
-      holder.add(root)
-      model = { root, g }
+      if (model) holder.remove(model.root)
+      model = cache[props.id] || (cache[props.id] = buildInsect(props.id, skin))
+      model.root.scale.setScalar(1)
+      const sz = new T.Box3().setFromObject(model.root).getSize(new T.Vector3())
+      model.base = 0.65 / Math.max(sz.x, sz.z, 0.01)
+      model.root.scale.setScalar(model.base)
+      holder.add(model.root)
     }
     build()
-    watch(() => [props.cur, props.h, props.w, props.a], build)
+    watch(() => props.id, build)
+    watch(() => props.g, v => skin.setGradient(v))
+    watch(() => [props.o, props.r], () => skin.setLook(props))
 
     // spring arm: sweep a small sphere from the insect toward the wanted camera spot through the splat's voxels
     const OFFS = [[0, 0, 0], [CAM_R, 0, 0], [-CAM_R, 0, 0], [0, CAM_R, 0], [0, -CAM_R, 0], [0, 0, CAM_R], [0, 0, -CAM_R]]
@@ -233,7 +243,10 @@ onMounted(async () => {
       const sp = Math.min(1, vel.length() / Math.max(0.5, props.params.speed))
       holder.position.copy(P)
       holder.rotation.set(0.35 * sp, heading, 0, 'YXZ')
-      model.g.userData.wings.forEach(wg => { wg.pv.rotation.z = wg.s * (wg.base + (0.12 + 0.3 * sp) * Math.sin(tm * (0.022 + 0.02 * sp))) })
+      // ali: battono di piu' quando l'insetto si muove
+      flapPhase += dt * model.flapHz * (0.5 + 0.9 * Math.min(1, sp * 2))
+      skin.update(dt)
+      poseInsect(model, { angle: -Math.PI / 2, phase: flapPhase, battito: Math.min(1, props.b / 100 * (0.6 + 0.4 * Math.min(1, sp * 2))), floatAmp: 0 })
 
       const want = props.params.camDist * 0.75
       pivot.set(P.x, P.y + 0.25, P.z)
@@ -260,16 +273,19 @@ onMounted(async () => {
     resize()
     renderer.setAnimationLoop(frame)
     loaded.value = true
+    emit('ready')
     if (import.meta.env.DEV) window.__splat = { P, solid, ctrl: props.ctrl, physics, cam, renderer, box, shellCount: shell.length / 4, get armLen() { return armLen } }
     dispose = () => {
       renderer.setAnimationLoop(null)
       ro.disconnect()
-      if (model) disposeObject(model.root)
+      Object.values(cache).forEach(m => m.dispose())
+      skin.dispose()
       renderer.dispose()
     }
   } catch (e) {
     console.error('Giardino splat non caricato', e)
     failed.value = true
+    emit('failed')
   }
 })
 onBeforeUnmount(() => dispose())

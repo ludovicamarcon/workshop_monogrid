@@ -1,17 +1,18 @@
 <script setup>
-// Scena 3D di un insetto. Si aggiorna quando cambiano le proprietà.
+// Scena 3D di un insetto cromato (totem). Si aggiorna quando cambiano le proprietà.
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import * as T from 'three'
-import { MK, disposeObject } from './insects.js'
+import { buildInsect, poseInsect } from './insects3d/index.js'
+import { createSkin } from './insects3d/skin.js'
 
 const props = defineProps({
-  cur: { type: Number, default: 0 },
-  h: { type: Number, default: 0 },
-  w: { type: Number, default: 1 },
-  a: { type: Number, default: 0 },
+  id: { type: String, default: 'ape' },
+  g: { type: Number, default: 0 },
+  b: { type: Number, default: 60 },
+  o: { type: Number, default: 80 },
+  r: { type: Number, default: 60 },
   size: { type: Number, default: 1 },
   speed: { type: Number, default: 1 },
-  tilt: { type: Number, default: 0.2 },
 })
 
 const wrap = ref(null)
@@ -25,78 +26,51 @@ onMounted(() => {
   if (!renderer) { noGl.value = true; return }
   renderer.setClearColor(0x000000, 0)
   renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 0.8
-  renderer.shadowMap.enabled = true
+  const skin = createSkin(renderer)
+  skin.setGradient(props.g); skin.setLook(props)
 
   const scene = new T.Scene()
-  const cam = new T.PerspectiveCamera(30, 1, 0.1, 100)
-
-  // ambiente: sfumatura + luci morbide, per riflessi sui gusci
-  {
-    const s = new T.Scene(), c = document.createElement('canvas')
-    c.width = 4; c.height = 256
-    const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256)
-    gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.5, '#dfe3e8'); gr.addColorStop(0.52, '#b9bdc2'); gr.addColorStop(1, '#6f7378')
-    g.fillStyle = gr; g.fillRect(0, 0, 4, 256)
-    const tx = new T.CanvasTexture(c)
-    tx.colorSpace = T.SRGBColorSpace
-    s.add(new T.Mesh(new T.SphereGeometry(40, 32, 16), new T.MeshBasicMaterial({ map: tx, side: T.BackSide })))
-    ;[[-12, 14, 10, 9, 3], [14, 9, -8, 6, 1.8], [0, 16, -12, 10, 2]].forEach(([x, y, z, w, k]) => {
-      const m = new T.Mesh(new T.PlaneGeometry(w, w * 0.6), new T.MeshBasicMaterial({ color: new T.Color(k, k, k), side: T.DoubleSide }))
-      m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m)
-    })
-    const pm = new T.PMREMGenerator(renderer)
-    scene.environment = pm.fromScene(s, 0.03).texture
-    scene.environmentIntensity = 0.55
-    pm.dispose()
-  }
-  // in three recente le luci sono "fisiche": valori moltiplicati per PI rispetto a r128
-  const key = new T.DirectionalLight(0xffffff, 1.1 * Math.PI)
-  key.position.set(-4, 9, 5); key.castShadow = true
-  key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 7; key.shadow.bias = -0.0005
-  scene.add(key, key.target)
-  scene.add(new T.HemisphereLight(0xffffff, 0xbbbbbb, 0.25 * Math.PI))
-  const floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.ShadowMaterial({ opacity: 0.13 }))
-  floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor)
-
+  scene.environment = null
+  const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.set(2, 3, 2); scene.add(sun)
+  const FOV = 30
+  const cam = new T.PerspectiveCamera(FOV, 1, 0.1, 100)
   const holder = new T.Group()
   scene.add(holder)
-  let curModel = null, R = 3, pitch = props.tilt, yaw = 0.6, pop = performance.now()
-  let lastCur = -1, last = performance.now(), raf = 0, rebuildReq = 0
-  const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches
 
-  function build() {
-    if (curModel) { holder.remove(curModel.root); disposeObject(curModel.root) }
-    const p = { h: props.h, w: props.w, a: props.a }
-    const g = MK[props.cur](p), root = new T.Group()
-    root.add(g)
-    const bb = new T.Box3().setFromObject(g), c = bb.getCenter(new T.Vector3()), sz = bb.getSize(new T.Vector3())
-    g.position.sub(c)
-    holder.add(root)
-    curModel = { root, g }
-    R = Math.max(sz.x * 0.5, sz.z * 0.5, sz.y) * 1.02
-    const d = R / Math.sin(T.MathUtils.degToRad(cam.fov / 2)) * (cam.aspect < 1.2 ? 1.32 : 1.02)
-    cam.position.set(0, d * 0.5, d * 0.86); cam.lookAt(0, -R * 0.05, 0)
-    cam.near = d / 20; cam.far = d * 5; cam.updateProjectionMatrix()
-    floor.position.y = -R * 0.42 - sz.y * 0.1
-    key.position.set(-R * 0.5, R * 3.4, R * 0.9); key.target.position.set(0, 0, 0)
-    const sc = key.shadow.camera
-    sc.left = sc.bottom = -R * 1.6; sc.right = sc.top = R * 1.6; sc.near = 0.1; sc.far = R * 8; sc.updateProjectionMatrix()
-    if (props.cur !== lastCur) { pop = performance.now(); lastCur = props.cur }
+  const cache = {}      // i modelli già costruiti
+  let model = null, pop = performance.now()
+  let phase = 0, angle = 0.6, last = performance.now(), raf = 0
+
+  // la camera lascia l'insetto intero a ogni angolo (come nello strumento originale)
+  function fit() {
+    const m = model
+    if (!m) return
+    const fovT = Math.tan(T.MathUtils.degToRad(FOV / 2)), k = Math.min(1, cam.aspect || 1)
+    const elev = T.MathUtils.degToRad(m.elevDeg || 14)
+    const dist = Math.max(m.radius, m.height / 2 + m.radius * 0.25) * (m.fit || 1) / (fovT * k) + m.radius * 0.12
+    cam.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist)
+    cam.lookAt(0, 0, 0)
+    cam.near = dist / 20; cam.far = dist * 5; cam.updateProjectionMatrix()
   }
+  function show() {
+    if (model) holder.remove(model.root)
+    model = cache[props.id] || (cache[props.id] = buildInsect(props.id, skin))
+    holder.add(model.root)
+    pop = performance.now()
+    fit()
+  }
+  show()
 
   function frame(tm) {
     raf = requestAnimationFrame(frame)
     if (document.hidden) { last = tm; return }
-    const dt = Math.min(64, tm - last); last = tm
-    if (!reduce) yaw += 0.0035 * props.speed * dt / 16.7
-    if (!curModel) { renderer.render(scene, cam); return }
-    curModel.root.rotation.set(pitch, yaw, 0)
+    const dt = Math.min(0.064, (tm - last) / 1000); last = tm
+    const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches
+    if (!reduce) { angle += 0.21 * props.speed * dt; phase += dt * model.flapHz * (0.35 + 1.1 * props.b / 100) * (props.b > 0 ? 1 : 0) }
+    skin.update(dt)
+    poseInsect(model, { angle, phase, battito: props.b / 100, floatAmp: 0.09 })
     const k = Math.min(1, (tm - pop) / 350), e = 0.88 + 0.12 * (1 - Math.pow(1 - k, 3))
     holder.scale.setScalar(e * props.size)
-    curModel.g.userData.wings.forEach(w => {
-      w.pv.rotation.z = w.s * (w.base + (reduce ? 0 : 0.2 * Math.sin(tm * 0.0042 + w.ph)))
-    })
     renderer.render(scene, cam)
   }
 
@@ -106,23 +80,22 @@ onMounted(() => {
     renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1))
     renderer.setSize(w, h, false)
     cam.aspect = w / h
-    build()
+    fit()
   }
   const ro = new ResizeObserver(resize)
   ro.observe(wrap.value)
+  resize()
 
-  // più cambiamenti nello stesso istante = una sola ricostruzione
-  watch(() => [props.cur, props.h, props.w, props.a], () => {
-    if (rebuildReq) return
-    rebuildReq = requestAnimationFrame(() => { rebuildReq = 0; build() })
-  })
-  watch(() => props.tilt, v => { pitch = v })
+  watch(() => props.id, show)
+  watch(() => props.g, v => skin.setGradient(v))
+  watch(() => [props.o, props.r], () => skin.setLook(props))
 
   raf = requestAnimationFrame(frame)
   dispose = () => {
-    cancelAnimationFrame(raf); cancelAnimationFrame(rebuildReq)
+    cancelAnimationFrame(raf)
     ro.disconnect()
-    if (curModel) disposeObject(curModel.root)
+    Object.values(cache).forEach(m => m.dispose())
+    skin.dispose()
     renderer.dispose()
   }
 })
